@@ -28,7 +28,7 @@ export const api = {
   projects: () => req<ProjectListItem[]>("GET", "/api/projects"),
   createProject: (name: string) => req<{ id: string }>("POST", "/api/projects", { name }),
   project: (id: string) => req<Project>("GET", P(id)),
-  patchProject: (id: string, body: Partial<{ name: string; settings: Partial<Settings>; ai_listening: boolean }>) =>
+  patchProject: (id: string, body: Partial<{ name: string; settings: Partial<Settings>; ai_listening: boolean; tags: Record<string, string> }>) =>
     req<Project>("PATCH", P(id), body),
   deleteProject: (id: string) => req<{ ok: boolean }>("DELETE", P(id)),
   upload: (id: string, files: File[]) => {
@@ -45,6 +45,12 @@ export const api = {
     fd.append("file", file);
     return req<Project>("PUT", `${P(id)}/tracks/${tid}`, fd);
   },
+  uploadCover: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return req<Project>("POST", `${P(id)}/cover`, fd);
+  },
+  deleteCover: (id: string) => req<Project>("DELETE", `${P(id)}/cover`),
   removeTrack: (id: string, tid: string) => req<Project>("DELETE", `${P(id)}/tracks/${tid}`),
   reorder: (id: string, order: string[]) => req<Project>("POST", `${P(id)}/tracks/order`, { order }),
   peaks: (id: string, tid: string) => req<[number, number][]>("GET", `${P(id)}/tracks/${tid}/peaks`),
@@ -60,6 +66,7 @@ export const api = {
 };
 
 export const urls = {
+  cover: (id: string, v?: number) => `${P(id)}/cover.jpg?v=${v ?? 0}`,
   trackPreview: (id: string, tid: string) => `${P(id)}/tracks/${tid}/preview.mp3`,
   trackAudio: (id: string, tid: string, fmt: "mp3" | "wav") => `${P(id)}/tracks/${tid}/audio.${fmt}`,
   transitionPreview: (id: string, bid: string, v: string) => `${P(id)}/plan/transitions/${bid}/preview.mp3?v=${v}`,

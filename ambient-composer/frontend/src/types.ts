@@ -251,6 +251,8 @@ export interface Project {
   themes: Theme[];
   providers: ProviderInfo[];
   ai_listening: boolean;
+  cover?: { width: number; height: number; square: boolean; updated: number } | null;
+  tags?: { title?: string; artist?: string; album?: string; comment?: string };
   limits: { min_tracks: number; max_tracks: number };
 }
 

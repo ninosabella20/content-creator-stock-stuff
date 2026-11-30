@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, urls } from "../api";
 import { usePlayer } from "../player";
 import type { Plan, RenderInfo } from "../types";
@@ -8,7 +8,7 @@ import { KIND_COLOR } from "./PlanStep";
 import type { StepProps } from "./ProjectView";
 import { Waveform } from "./Waveform";
 
-export function GenerateStep({ project, refresh, go }: StepProps) {
+export function GenerateStep({ project, setProject, refresh, go }: StepProps) {
   const job = project.jobs.render;
   const running = job && (job.status === "running" || job.status === "queued");
   const done = project.renders.filter((r) => r.status === "done");
@@ -53,6 +53,7 @@ export function GenerateStep({ project, refresh, go }: StepProps) {
       </header>
       {err && <div className="banner error">{err}</div>}
       {job && <JobBar job={job} />}
+      {current && <CoverCard project={project} setProject={setProject} />}
       {current && <RenderPlayer pid={project.id} render={current} trackIndex={(t) => project.tracks.findIndex((x) => x.id === t)}
         trackName={(t) => project.tracks.find((x) => x.id === t)?.filename.replace(/\.[^.]+$/, "") ?? t} />}
       {project.renders.length > 0 && (
@@ -147,8 +148,12 @@ function RenderPlayer({ pid, render, trackIndex, trackName }: { pid: string; ren
         <a className="btn" href={urls.renderFile(pid, render.id, "composition.wav", true)}>
           Download WAV <span className="muted small">{render.files ? fmtBytes(render.files["composition.wav"]) : ""}</span>
         </a>
+        <a className="btn" href={urls.renderFile(pid, render.id, "composition.flac", true)}
+          title="Lossless like WAV, about half the size, with cover art and tags (first download takes a moment)">
+          Download FLAC <span className="muted small">lossless + cover</span>
+        </a>
         <a className="btn" href={urls.renderFile(pid, render.id, "composition.mp3", true)}>
-          Download MP3 <span className="muted small">{render.files ? fmtBytes(render.files["composition.mp3"]) : ""}</span>
+          Download MP3 <span className="muted small">{render.files ? fmtBytes(render.files["composition.mp3"]) : ""} + cover</span>
         </a>
       </div>
       {qa && (
@@ -180,6 +185,86 @@ function RenderPlayer({ pid, render, trackIndex, trackName }: { pid: string; ren
           ))}
         </ol>
       </details>
+    </div>
+  );
+}
+
+function CoverCard({ project, setProject }: { project: StepProps["project"]; setProject: StepProps["setProject"] }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const tags = project.tags || {};
+  const [title, setTitle] = useState(tags.title || "");
+  const [artist, setArtist] = useState(tags.artist || "");
+  const [saved, setSaved] = useState(true);
+
+  const upload = async (f?: File) => {
+    if (!f) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      setProject(await api.uploadCover(project.id, f));
+    } catch (e: any) {
+      setErr(e.message);
+    }
+    setBusy(false);
+  };
+  const saveTags = async () => {
+    setProject(await api.patchProject(project.id, { tags: { title, artist } }));
+    setSaved(true);
+  };
+
+  return (
+    <div className="card cover-card">
+      <div
+        className={"cover-drop" + (drag ? " over" : "")}
+        onClick={() => input.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files[0]); }}
+        role="button"
+        tabIndex={0}
+        aria-label="Choose cover art"
+        onKeyDown={(e) => e.key === "Enter" && input.current?.click()}
+      >
+        {project.cover ? (
+          <img src={urls.cover(project.id, project.cover.updated)} alt="Cover art" />
+        ) : (
+          <span className="muted small">{busy ? "Uploading…" : "Drop an image or click"}</span>
+        )}
+        <input ref={input} type="file" hidden accept="image/*" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+      </div>
+      <div className="cover-fields">
+        <h3>Cover art &amp; tags</h3>
+        <p className="muted small">
+          Embedded in MP3 and FLAC downloads (players and file browsers show it). WAV files have no standard place
+          for artwork — choose FLAC for lossless audio with a cover. Square images of 1000–3000 px work best.
+        </p>
+        <div className="row">
+          <label className="small grow">
+            Title
+            <input className="input" value={title} placeholder={project.name} onChange={(e) => { setTitle(e.target.value); setSaved(false); }} />
+          </label>
+          <label className="small grow">
+            Artist
+            <input className="input" value={artist} placeholder="optional" onChange={(e) => { setArtist(e.target.value); setSaved(false); }} />
+          </label>
+        </div>
+        <div className="row">
+          <button className="btn small" onClick={() => input.current?.click()} disabled={busy}>
+            {project.cover ? "Change image" : "Add cover image"}
+          </button>
+          {project.cover && (
+            <button className="btn ghost small danger" onClick={async () => setProject(await api.deleteCover(project.id))}>
+              Remove image
+            </button>
+          )}
+          {!saved && <button className="btn small primary" onClick={saveTags}>Save title &amp; artist</button>}
+          {project.cover && !project.cover.square && <span className="warn-text small">Not square — some players will crop it.</span>}
+        </div>
+        {err && <div className="err-text small">{err}</div>}
+      </div>
     </div>
   );
 }

@@ -12,7 +12,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import audio_io, jobs, providers, service, store
+import time
+
+from . import audio_io, jobs, providers, service, store, tagging
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -100,6 +102,11 @@ def patch_project(pid: str, body: dict = Body(...)):
             d["settings"] = merge_settings({**d["settings"], **body["settings"]})
         if "ai_listening" in body:
             d["ai_listening"] = bool(body["ai_listening"])
+        if "tags" in body and isinstance(body["tags"], dict):
+            t = d.setdefault("tags", {})
+            for k in ("title", "artist", "album", "comment"):
+                if k in body["tags"]:
+                    t[k] = str(body["tags"][k] or "").strip()[:200]
     p.update(upd)
     return service.project_view(pid)
 
@@ -242,7 +249,41 @@ def start_render(pid: str):
     return jobs.public(service.start_render(pid))
 
 
+# ------------------------------------------------------------- cover art
+@app.post("/api/projects/{pid}/cover")
+def upload_cover(pid: str, file: UploadFile = File(...)):
+    p = _project(pid)
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    tmp = _save_upload(file)
+    try:
+        meta = tagging.save_cover(tmp, p.dir / "cover.jpg")
+    except audio_io.AudioError as e:
+        raise service.UserError(str(e)) from e
+    finally:
+        tmp.unlink(missing_ok=True)
+    p.update(lambda d: d.__setitem__("cover", {**meta, "updated": time.time()}))
+    return service.project_view(pid)
+
+
+@app.delete("/api/projects/{pid}/cover")
+def delete_cover(pid: str):
+    p = _project(pid)
+    (p.dir / "cover.jpg").unlink(missing_ok=True)
+    p.update(lambda d: d.pop("cover", None))
+    return service.project_view(pid)
+
+
+@app.get("/api/projects/{pid}/cover.jpg")
+def get_cover(pid: str):
+    p = _project(pid)
+    f = p.dir / "cover.jpg"
+    if not f.exists():
+        raise HTTPException(404, "No cover")
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
 RENDER_FILES = {"composition.wav": "audio/wav", "composition.mp3": "audio/mpeg",
+                "composition.flac": "audio/flac",
                 "peaks.json": "application/json", "report.json": "application/json",
                 "plan.json": "application/json"}
 
@@ -252,12 +293,25 @@ def render_file(pid: str, rid: str, name: str, download: int = 0):
     p = _project(pid)
     if name not in RENDER_FILES or "/" in rid or ".." in rid:
         raise HTTPException(404, "Not found")
-    f = p.render_dir(rid) / name
+    rdir = p.render_dir(rid)
+    f = rdir / name
+    if name == "composition.flac":
+        f = rdir / "composition.wav"  # FLAC is made from the WAV master on request
     if not f.exists():
         raise HTTPException(404, "Not found")
     d = p.load()
     stem = "".join(c if c.isalnum() or c in " -_" else "_" for c in d["name"]).strip() or "composition"
     mins = int(round((next((r for r in d["renders"] if r["id"] == rid), {}).get("duration") or 0) / 60))
+    if name in ("composition.mp3", "composition.flac") and (download or name.endswith("flac")):
+        tg = d.get("tags", {})
+        tags = {"title": tg.get("title") or d["name"], "artist": tg.get("artist", ""),
+                "album": tg.get("album") or d["name"], "comment": tg.get("comment", ""),
+                "genre": "Ambient", "date": time.strftime("%Y")}
+        fmt = name.rsplit(".", 1)[1]
+        try:
+            f = tagging.tagged(f, fmt, rdir / "tagged", p.dir / "cover.jpg", tags)
+        except audio_io.AudioError as e:
+            raise service.UserError(str(e)) from e
     fname = f"{stem} - ambient {mins} min{Path(name).suffix}" if download else None
     return FileResponse(f, media_type=RENDER_FILES[name], filename=fname)
 

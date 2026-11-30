@@ -58,6 +58,20 @@ def test_api_workflow_three_and_seven_tracks(ost, data_dir):
     assert mp3.status_code == 200 and mp3.content[:3] in (b"ID3", b"\xff\xfb")
     part = c.get(f"/api/projects/{pid}/renders/{rid}/composition.wav", headers={"Range": "bytes=0-11"})
     assert part.status_code == 206 and part.content[:4] == b"RIFF"
+    # cover art embedded in the rendered composition (MP3 + FLAC)
+    import subprocess
+    img = data_dir / "art.png"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=600x600",
+                    "-frames:v", "1", str(img)], check=True)
+    c.post(f"/api/projects/{pid}/cover", files={"file": ("art.png", img.read_bytes())})
+    for fmt, magic in (("mp3", b"ID3"), ("flac", b"fLaC")):
+        dl = c.get(f"/api/projects/{pid}/renders/{rid}/composition.{fmt}?download=1")
+        assert dl.status_code == 200 and dl.content[:4].startswith(magic), fmt
+        f = data_dir / f"dl.{fmt}"
+        f.write_bytes(dl.content)
+        pr = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type:stream_disposition=attached_pic",
+                             "-of", "json", str(f)], capture_output=True, text=True).stdout
+        assert '"attached_pic": 1' in pr, fmt
     # 7 tracks + limit
     pid7 = c.post("/api/projects", json={"name": "Seven"}).json()["id"]
     r = c.post(f"/api/projects/{pid7}/tracks", files=[("files", (f.name, f.read_bytes())) for f in files]).json()

@@ -87,8 +87,11 @@ Projects, uploads and renders are stored in `ambient-composer/data/` (or `COMPOS
    exclude recordings, regenerate variants, **preview any transition** (rendered on demand,
    ~24 s), fit to the target length, then **approve**.
 5. **Listen & export** – render (a 60-min piece takes ~3 min on 4 CPU cores), play with
-   waveform, section navigation, ±30 s and volume, download WAV (24-bit/44.1 kHz) or MP3 (320
-   kbps), and see the automatic quality report.
+   waveform, section navigation, ±30 s and volume, download WAV (24-bit/44.1 kHz), FLAC
+   (lossless) or MP3 (320 kbps), and see the automatic quality report. **Cover art & tags:** add a
+   JPG/PNG plus title and artist; they are embedded in MP3 (ID3) and FLAC downloads at download
+   time, so changing them needs no re-render. WAV has no standard artwork field, so WAV files
+   carry no cover.
 
 ## 3. How it works
 
