@@ -1,0 +1,30 @@
+name: Ambient Composer
+
+on:
+  push:
+    paths: ["ambient-composer/**", ".github/workflows/ambient-composer.yml"]
+  pull_request:
+    paths: ["ambient-composer/**"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ambient-composer
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ambient-composer/backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libsndfile1 > /dev/null
+      - run: pip install -q -r backend/requirements.txt
+      - run: python -m pytest -q
+      - run: cd frontend && npm ci --no-audit --no-fund && npm run build

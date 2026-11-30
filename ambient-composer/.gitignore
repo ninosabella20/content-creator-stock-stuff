@@ -1,0 +1,13 @@
+.venv/
+data/
+frontend/node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.wav
+*.mp3
+*.flac
+*.npy
+.env
+frontend/*.tsbuildinfo

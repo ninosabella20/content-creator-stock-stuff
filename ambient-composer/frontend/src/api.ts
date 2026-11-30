@@ -1,0 +1,67 @@
+import type { Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const init: RequestInit = { method, headers: {} };
+  if (body instanceof FormData) init.body = body;
+  else if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    (init.headers as Record<string, string>)["Content-Type"] = "application/json";
+  }
+  const r = await fetch(url, init);
+  if (!r.ok) {
+    let msg = `${r.status} ${r.statusText}`;
+    try {
+      const j = await r.json();
+      if (j.detail) msg = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  return r.json() as Promise<T>;
+}
+
+const P = (id: string) => `/api/projects/${id}`;
+
+export const api = {
+  health: () => req<{ ok: boolean; ffmpeg: boolean }>("GET", "/api/health"),
+  projects: () => req<ProjectListItem[]>("GET", "/api/projects"),
+  createProject: (name: string) => req<{ id: string }>("POST", "/api/projects", { name }),
+  project: (id: string) => req<Project>("GET", P(id)),
+  patchProject: (id: string, body: Partial<{ name: string; settings: Partial<Settings>; ai_listening: boolean }>) =>
+    req<Project>("PATCH", P(id), body),
+  deleteProject: (id: string) => req<{ ok: boolean }>("DELETE", P(id)),
+  upload: (id: string, files: File[]) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    return req<{ results: { ok: boolean; filename?: string; error?: string }[]; project: Project }>(
+      "POST",
+      `${P(id)}/tracks`,
+      fd,
+    );
+  },
+  replaceTrack: (id: string, tid: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return req<Project>("PUT", `${P(id)}/tracks/${tid}`, fd);
+  },
+  removeTrack: (id: string, tid: string) => req<Project>("DELETE", `${P(id)}/tracks/${tid}`),
+  reorder: (id: string, order: string[]) => req<Project>("POST", `${P(id)}/tracks/order`, { order }),
+  peaks: (id: string, tid: string) => req<[number, number][]>("GET", `${P(id)}/tracks/${tid}/peaks`),
+  analyze: (id: string, force = false) => req<Job>("POST", `${P(id)}/analyze`, { force }),
+  compatibility: (id: string) => req<Compatibility>("GET", `${P(id)}/compatibility`),
+  plan: (id: string, settings?: Partial<Settings>) => req<Plan>("POST", `${P(id)}/plan`, { settings }),
+  editPlan: (id: string, blocks: Partial<Block>[], fit = false) => req<Plan>("PUT", `${P(id)}/plan`, { blocks, fit }),
+  approve: (id: string) => req<Project>("POST", `${P(id)}/plan/approve`),
+  render: (id: string) => req<Job>("POST", `${P(id)}/render`),
+  renderPeaks: (id: string, rid: string) => req<[number, number][]>("GET", `${P(id)}/renders/${rid}/peaks.json`),
+  renderPlan: (id: string, rid: string) => req<Plan>("GET", `${P(id)}/renders/${rid}/plan.json`),
+  renderReport: (id: string, rid: string) => req<Record<string, any>>("GET", `${P(id)}/renders/${rid}/report.json`),
+};
+
+export const urls = {
+  trackPreview: (id: string, tid: string) => `${P(id)}/tracks/${tid}/preview.mp3`,
+  transitionPreview: (id: string, bid: string, v: string) => `${P(id)}/plan/transitions/${bid}/preview.mp3?v=${v}`,
+  renderFile: (id: string, rid: string, name: string, download = false) =>
+    `${P(id)}/renders/${rid}/${name}${download ? "?download=1" : ""}`,
+};

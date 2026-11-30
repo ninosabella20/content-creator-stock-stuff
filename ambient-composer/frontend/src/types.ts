@@ -1,0 +1,283 @@
+export type Conf = number; // 0..1
+
+export interface KeyEst {
+  tonic: number | null;
+  mode: "major" | "minor" | null;
+  label: string;
+  confidence: Conf;
+  alternatives: string[];
+  method: string;
+}
+
+export interface Tempo {
+  bpm: number | null;
+  confidence: Conf;
+  pulsed: boolean;
+  label: string;
+  octave_alternatives: string[];
+  method: string;
+}
+
+export interface Mood {
+  label: string;
+  arousal: number;
+  valence: number;
+  confidence: Conf;
+  method: string;
+}
+
+export interface Timbre {
+  tags: string[];
+  primary: string;
+  confidence: Conf;
+  method: string;
+}
+
+export interface Section {
+  id: string;
+  track_id: string;
+  index: number;
+  start: number;
+  end: number;
+  duration: number;
+  loudness_db: number;
+  brightness_hz: number;
+  onset_density: number;
+  melodic: number;
+  key: KeyEst;
+  energy: number;
+  role: string;
+  role_confidence: Conf;
+  mood: Mood;
+  timbre: Timbre;
+  theme_id?: string;
+  theme_similarity?: number;
+  description: string;
+  loop?: { a: number; b: number; similarity: number; usable: boolean; gain_s: number } | null;
+  starts_quiet: boolean;
+  ends_decaying: boolean;
+}
+
+export interface AiListening {
+  instrumentation?: { name: string; confidence: number }[];
+  ensemble?: string;
+  mood?: string[];
+  energy?: string;
+  texture?: string;
+  melody?: string;
+  model?: string;
+  method?: string;
+  error?: string;
+}
+
+export interface TrackAnalysis {
+  duration: number;
+  tempo: Tempo;
+  key: KeyEst;
+  chords: { summary: { chord: string; numeral: string | null; share: number }[]; confidence: Conf; method: string };
+  harmony: { description: string };
+  timbre: Timbre;
+  loudness_db: number;
+  dynamics: number;
+  melodic: number;
+  sections: Section[];
+  ai_listening?: AiListening;
+  melody_notes: number;
+}
+
+export interface Track {
+  id: string;
+  filename: string;
+  ext: string;
+  size: number;
+  duration: number;
+  format: string;
+  sample_rate: number;
+  channels: number;
+  status: string;
+  analysis_status: "pending" | "running" | "done" | "error";
+  analysis_error?: string | null;
+  clipped_samples: number;
+  peak_db: number;
+  analysis?: TrackAnalysis;
+}
+
+export interface Theme {
+  id: string;
+  name: string;
+  tracks: string[];
+  confidence: Conf;
+  importance: number;
+  occurrences: { track_id: string; start: number; end: number; score: number; sections: string[] }[];
+  reference: { track_id: string; start: number; end: number };
+  method: string;
+}
+
+export interface Transition {
+  technique: string;
+  duration: number;
+  score: number | null;
+  reason: string;
+  notes: string[];
+  description: string;
+}
+
+export interface Block {
+  id: string;
+  kind: "original" | "extended" | "variation" | "texture" | "bridge" | "ai_extension";
+  track_id: string;
+  section_id: string;
+  section_ids?: string[];
+  passage_id?: string;
+  to_section_id?: string;
+  src_start: number;
+  src_end: number;
+  duration: number;
+  start: number;
+  act: string;
+  role: string;
+  theme_id?: string | null;
+  energy: number;
+  target_energy: number;
+  stretch?: number;
+  treatment?: string;
+  coda?: boolean;
+  label: string;
+  description: string;
+  transition_in: Transition;
+  transition_out?: { technique: string; duration: number };
+  processing: Record<string, number | null>;
+  loop?: { a: number; b: number; reps: number };
+}
+
+export interface Act {
+  kind: string;
+  name: string;
+  start: number;
+  end: number;
+  energy: [number, number];
+}
+
+export interface Settings {
+  duration_min: number;
+  intensity: "subtle" | "moderate" | "strong";
+  melodic_preservation: "low" | "medium" | "high";
+  variation: "low" | "medium" | "high";
+  transition_style: "smooth" | "atmospheric" | "blend";
+  effects: { reverb: boolean; delay: boolean; spatial: boolean; textures: boolean };
+  excluded_tracks: string[];
+  respect_track_order: boolean;
+  use_ai_extension: boolean;
+  seed: number;
+}
+
+export interface PlanSummary {
+  minutes_by_kind: Record<string, number>;
+  minutes_by_track: Record<string, number>;
+  original_share: number;
+  transitions: Record<string, number>;
+  mean_transition_score: number | null;
+  min_transition_score: number | null;
+  theme_appearances: { theme_id: string; theme: string; time: number; block_id: string; kind: string; track_id: string }[];
+  max_section_repeats: number;
+  block_count: number;
+  warnings: string[];
+  source_seconds: number;
+}
+
+export interface Plan {
+  id: string;
+  blocks: Block[];
+  total_duration: number;
+  target_duration: number;
+  acts: Act[];
+  settings: Settings;
+  summary: PlanSummary;
+  edited?: boolean;
+}
+
+export interface Job {
+  id: string;
+  type: string;
+  status: "queued" | "running" | "done" | "error";
+  progress: number;
+  message: string;
+  error: string | null;
+}
+
+export interface RenderInfo {
+  id: string;
+  status: "queued" | "running" | "done" | "error";
+  created: number;
+  duration: number;
+  error?: string;
+  files?: Record<string, number>;
+  qa?: {
+    integrated_lufs: number;
+    true_peak_dbtp: number;
+    clipped_samples: number;
+    duration_s: number;
+    issues: string[];
+    passed: boolean;
+    silence_gaps: number;
+  };
+}
+
+export interface ProviderInfo {
+  name: string;
+  kind: string;
+  available: boolean;
+  reason: string | null;
+  env_vars: string[];
+  cost: string;
+  license: string;
+  tested: boolean;
+  quality_note: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  created: number;
+  updated: number;
+  tracks: Track[];
+  settings: Settings;
+  plan: Plan | null;
+  plan_approved: boolean;
+  renders: RenderInfo[];
+  jobs: Record<string, Job>;
+  themes: Theme[];
+  providers: ProviderInfo[];
+  ai_listening: boolean;
+  limits: { min_tracks: number; max_tracks: number };
+}
+
+export interface ProjectListItem {
+  id: string;
+  name: string;
+  created: number;
+  updated: number;
+  tracks: number;
+  renders: number;
+  duration_min: number;
+}
+
+export interface Compatibility {
+  tracks: {
+    tracks: string[];
+    matrix: { score: number; best?: number; harmonic?: number; rhythmic?: number; timbral?: number; atmospheric?: number; key_relation?: string }[][];
+    method: string;
+  };
+  section_pairs: {
+    from: string;
+    to: string;
+    score: number;
+    harmonic: number;
+    rhythmic: number;
+    timbral: number;
+    atmospheric: number;
+    beat_sync: boolean;
+    notes: string[];
+    avoid?: boolean;
+  }[];
+}

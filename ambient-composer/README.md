@@ -1,0 +1,252 @@
+# Ambient Composer
+
+Turns 3–7 recordings from one film, series or game soundtrack into **one continuous cinematic
+ambient composition** (15–120 min, default 60). It is not a playlist or a loop tool: it analyses
+the recordings, finds compatible passages and recurring themes, plans a dramatic arc, and renders
+the result with transitions chosen for each junction.
+
+```
+upload ─► decode (FFmpeg) ─► analysis (librosa) ─► compatibility ─► plan ─► you review/edit/approve
+      ─► render (DSP) ─► master (−16 LUFS, −1.2 dBTP) ─► WAV 24-bit + MP3 320 kbps ─► player
+```
+
+It runs entirely locally, with no paid API. AI services are optional plug-ins (see
+[AI providers](#ai-providers-research-and-integration)).
+
+---
+
+## 1. Run it locally
+
+Requirements: **Python 3.11+**, **Node 18+**, **FFmpeg** (`apt install ffmpeg` / `brew install ffmpeg`).
+
+```bash
+cd ambient-composer
+```
+
+```bash
+./run.sh
+```
+
+`run.sh` creates `.venv`, installs `backend/requirements.txt`, builds the frontend once, and serves
+app + API at <http://127.0.0.1:8000>. Manual equivalent:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
+```
+
+```bash
+(cd frontend && npm install && npm run build)
+```
+
+```bash
+.venv/bin/uvicorn composer.api:app --app-dir backend --port 8000
+```
+
+Frontend development with hot reload (proxies `/api` to port 8000):
+
+```bash
+(cd frontend && npm run dev)
+```
+
+Tests (generate their own copyright-free test soundtrack; ~3 min):
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+No music to try it with? Generate the synthetic 7-cue test soundtrack (keys, tempi, two
+leitmotifs, ground truth in `ground_truth.json`):
+
+```bash
+.venv/bin/python tools/make_test_soundtrack.py ./test-ost
+```
+
+Environment variables (all optional) are listed in `.env.example`; `run.sh` loads `.env`.
+Projects, uploads and renders are stored in `ambient-composer/data/` (or `COMPOSER_DATA`).
+
+## 2. Using the app
+
+1. **Recordings** – drop 3–7 MP3/WAV/FLAC files. Each shows duration, size, format, waveform,
+   decoding and analysis status, and can be played (click the waveform to seek), replaced,
+   removed or reordered. Originals are stored unmodified.
+2. **Analysis** – tempo, key, harmony, timbre, melodic activity, dynamics, sections with role,
+   energy, mood and key, recurring themes, and seamless-extension points. Every estimate shows
+   a confidence; heuristic labels are marked as such.
+3. **Compatibility** – recording × recording matrix (click a cell for the harmonic, rhythmic,
+   timbral and atmospheric breakdown), the strongest section transitions, and pairs the
+   planner avoids.
+4. **Composition plan** – choose duration, ambient intensity, melodic preservation, variation,
+   transition style and effects; generate a plan. The plan shows each act, every passage with
+   its source timestamps and duration, the transition technique and why it was chosen, theme
+   returns, the energy arc (target vs planned) and the material mix. You can reorder (drag or
+   ↑↓), remove, change treatment, swap the source section, trim originals, set texture lengths,
+   exclude recordings, regenerate variants, **preview any transition** (rendered on demand,
+   ~24 s), fit to the target length, then **approve**.
+5. **Listen & export** – render (a 60-min piece takes ~3 min on 4 CPU cores), play with
+   waveform, section navigation, ±30 s and volume, download WAV (24-bit/44.1 kHz) or MP3 (320
+   kbps), and see the automatic quality report.
+
+## 3. How it works
+
+Three kinds of processing are kept strictly apart, and the UI labels them:
+
+| Category | What it does here | Where |
+|---|---|---|
+| **Traditional audio processing (DSP)** | crossfades, loop edits, time-stretch textures, reverb, delay, EQ, stereo width, loudness, limiting | `dsp.py`, `render.py` |
+| **AI-assisted / signal analysis** | tempo, key, chords, structure, melody, themes, compatibility, planning | `analysis.py`, `compat.py`, `planner.py`, optional Gemini listener |
+| **AI-generated material** | new audio continuing a passage – **off by default**, only via a configured provider | `providers/stable_audio.py` |
+
+Without an AI provider, **no new musical material is invented**. Long durations come from the
+original passages, seamless internal extensions, varied reprises and time-stretched textures,
+all derived from the uploaded recordings and all described as such in the plan.
+
+### Analysis (`backend/composer/analysis.py`)
+
+| Measurement | Method | Reliability shown |
+|---|---|---|
+| Tempo | onset autocorrelation peaks with a cinematic prior (~95 BPM) + octave check; librosa beat tracking for beat positions | pulse prominence → confidence; "No clear pulse" for free-time music instead of a made-up BPM; half/double alternatives |
+| Key | Krumhansl–Schmuckler correlation on harmonic-component chroma | correlation + margin → confidence; relative-key ambiguity listed |
+| Chords | major/minor triad templates + Viterbi smoothing, roman numerals | template match → confidence (triads only) |
+| Structure | multi-scale Foote novelty on a self-similarity matrix (timbre, harmony, loudness, percussiveness, onsets), boundaries snapped to beats/onsets | boundary strength |
+| Section role | intro / theme / development / climax / atmospheric / ending from position, project-relative energy, melodic activity, theme membership | role confidence |
+| Melody & themes | predominant-pitch tracking (harmonic summation on a CQT) → note intervals (key- and tempo-invariant) → Smith–Waterman local alignment across and within recordings → clustered spans | match score per occurrence |
+| Timbre / mood | heuristics from spectral centroid, percussive ratio, low-end ratio, flatness; arousal/valence from energy, onsets, mode, brightness | labelled *heuristic*, low confidence |
+| Extension points | best internal jump (≥ 8 s apart) by feature similarity, bar-aligned when pulsed | similarity; only used ≥ 0.9 |
+
+Checked against the synthetic ground truth: **7/7 keys**, tempo correct or flagged on all cues
+(one octave error, 70 vs 140 BPM, reported with 140 as alternative), both leitmotifs found in
+the right recordings (one cue's theme statement masked by brass/drums was missed).
+
+### Compatibility (`compat.py`)
+
+For a junction A → B the score combines what actually sounds at the junction (last 3 s of A,
+first 3 s of B) and the sections' character:
+harmonic (circle-of-fifths relation incl. relative/parallel keys + junction chroma cosine),
+rhythmic (tempo ratio incl. 2:1, beat-sync feasibility, density – down-weighted when there is no
+clear pulse), timbral (MFCC distance) and atmospheric (energy and brightness step, mood
+distance). Each score comes with notes ("relative keys", "melodies active on both sides", …).
+
+### Planner (`planner.py`)
+
+* **Arc scaled to the duration** – 15 min: 4 acts; 30: 5; 45/60: 6 (establish → introduce →
+  develop → deep ambient → return → resolution); 90/120: 9 acts adding a variations interlude, a
+  second ascent and a nocturne, so longer pieces get new development rather than more repeats.
+* Plans over **passages** (1–5 consecutive sections, ≤ ~110 s), keeping the original flow.
+* Every candidate (original / extended / varied reprise / texture) is scored on transition
+  compatibility, fit to the act's target energy, role fit, theme policy (main theme early,
+  themes kept out of the deep-ambient act, returns – preferably another recording's statement of
+  the theme – in the return act, a quiet reprise at the end), repetition (count + recency, scaled
+  by *variation*; an unvaried original never recurs within max(3 min, 8 % of the length)),
+  recording coverage and material balance; a one-step lookahead avoids dead ends.
+* Natural ending passage + coda texture land the piece on the exact requested length.
+
+### Transitions (`transitions.py`, `render.py`)
+
+Chosen per junction – never one fixed crossfade:
+
+| Technique | When |
+|---|---|
+| Continuous | next section of the same recording (no edit) |
+| Beat-aligned crossfade (1–4 bars) | both pulsed, tempi within 3 % (or 2:1), compatible; bar count limited so drift stays < 1/8 beat |
+| Equal-power crossfade (6–17 s) | compatible; longer for drops in energy and for large level changes (long swell) |
+| Phrase handoff (3.5 s) | melodies active on both sides: no long melodic overlap |
+| Reverb tail | moderate compatibility: outgoing dissolves into reverb, next enters beneath |
+| Gradual instrumental blend | style option: outgoing low-passes, incoming opens from a high-pass |
+| Atmospheric blend | either side is a sustained texture |
+| Atmospheric bridge (26–34 s) | low compatibility, harmonic clash, or two near-silent edges: time-stretched tail of A morphing into B's opening colour, dipped when keys clash |
+
+Crossfades are centred on the junction using real pre/post-roll from the recordings, so the
+incoming section reaches full level where it musically begins. At a recording's very start/end a
+short time-stretched "freeze" stands in for missing roll so overlaps never collapse into silence.
+
+### Ambient transformation
+
+| | Subtle | Moderate | Strong |
+|---|---|---|---|
+| Texture stretch | ×4 | ×6 | ×9 |
+| Share of textures | lower | baseline | higher |
+| Reverb on originals / textures | 12 % / 32 % | 20 % / 42 % | 30 % / 52 % |
+| Delay (textures, reprises) | light | medium | more |
+| Stereo width | 1.08 | 1.18 | 1.30 |
+
+Varied reprises use one of three DSP treatments (distant, intimate, veiled), optionally with a
+sustained harmonic bed. Effects can be switched off individually.
+
+### Rendering and mastering
+
+Blocks are rendered and streamed into a float32 pre-master, so memory is bounded by the longest
+block, not the composition (120 min works on a laptop). Each block is gain-staged to a
+loudness derived from its energy and the arc, and adjacent blocks are kept within 4 LU. Mastering is one
+static gain to **−16 LUFS integrated**, a look-ahead limiter on **4× oversampled true peak**
+(ceiling −1.2 dBTP), 24-bit WAV, then MP3 320 kbps CBR from that WAV. The QA report checks exact
+duration (sample-accurate), sample rate/channels, loudness, true peak, clipped samples, ≥ 3 s
+near-silent gaps, and loudness changes at every transition.
+
+## 4. AI providers: research and integration
+
+Researched November 2026. Pricing is from public/partner listings and may change.
+
+| Model / service | Upload audio? | Continue/extend existing audio? | Preserves melodies? | Max length | Cost | Rights | Status here |
+|---|---|---|---|---|---|---|---|
+| **Stability Stable Audio 2.5** (API; also via fal, Replicate) | yes (audio-to-audio, inpaint) | yes – inpainting a masked region after the context | timbre/harmony yes; exact melody not guaranteed | ~190 s | ≈ $0.20 per generation | licensed training data per Stability; you are responsible for rights in the input | **integrated, off by default, untested** (no key) |
+| Stable Audio 3 inpainting (partners) | yes | yes | not verified | not verified | not verified | as above | not integrated; same interface would fit |
+| **ElevenLabs Music** (v2 / v2.5) | upload + inpainting **enterprise only**; uploads are scanned for copyrighted material | via composition plans | n/a for copyrighted soundtracks | – | same as generation | blocks copyrighted uploads | not integrated (unsuitable for soundtrack input) |
+| **Google Lyria 3 / 3.5** (Gemini API) | no – text or image prompts only | no audio continuation | no | ~clip / song length | per-generation pricing | Google terms | not integrated: cannot be conditioned on the uploaded score |
+| **Gemini audio understanding** | yes | – (analysis only) | – | – | free tier; ≈ $0.0003–0.001 per 30 s excerpt | audio sent to Google | **integrated as optional AI listener**; live test failed in this environment (the configured key was rejected) |
+| **Meta MusicGen (melody)** | yes (melody conditioning) | short continuations | loosely | ~30 s per call | free, self-hosted GPU | CC-BY-NC weights (non-commercial) | not integrated (licence, quality at 32 kHz mono) |
+| **Demucs htdemucs** | local | – (stem separation) | n/a | – | free; ≈ $0.02/run hosted | MIT | **integrated as optional local stems** (`pip install demucs`); untested here |
+
+Conclusion: no available model can reliably continue a copyrighted orchestral recording while
+preserving its melodies. The composer therefore produces its result from the original audio and
+DSP by default, and treats generation as an optional extra for texture passages only. Never
+expose keys in the frontend: providers read `GEMINI_API_KEY`, `STABILITY_API_KEY` server-side.
+
+Adding a provider: implement `providers/base.Provider` (`kind` = `listener` | `extension` |
+`stems`, `available()`, and `listen()` / `extend()` / `remove_drums()`), then add it to
+`providers.ALL`. The renderer falls back to the DSP texture if an extension call fails.
+
+## 5. Costs
+
+Running locally without AI providers costs nothing beyond compute (60 min render ≈ 3 min of 4
+CPU cores; ≈ 0.6 GB WAV + 140 MB MP3 per hour of output, last 3 renders kept per project).
+Optional: Gemini listening ≈ $0.01 per 7-track project; Stable Audio extension ≈ $0.20 × number
+of texture passages (≈ 10–25 for 60 min → ≈ $2–5 per render).
+
+## 6. Known limitations
+
+* **I could not listen to the output.** Development had no audio playback, so quality was judged
+  from spectrograms, loudness curves, automated QA and the plan logic (`tools/qa_plot.py`
+  draws these). Listening tests on real soundtracks are the next step.
+* Tests use a **synthetic additive-synthesis soundtrack**, not real orchestral recordings. Real
+  mixes (reverb-heavy, dense orchestration) are harder for melody/theme extraction and section
+  detection.
+* Theme detection depends on the melody being the loudest upper voice; themes buried in dense
+  textures (e.g. under brass and drums) can be missed. Tempo can be off by an octave (alternatives
+  are shown).
+* Timbre and mood labels are heuristics. Real instrument recognition needs the optional AI
+  listener or a trained classifier.
+* With little source material (e.g. 10 min → 60 min) a large share is time-stretched texture and
+  passages recur more often (the plan warns about this). 20+ minutes of source gives much more variety.
+* No pitch-shifting or time-stretching of melodic passages (it degrades orchestral audio), so
+  passages in remote keys are joined by bridges rather than transposed.
+* Stem separation and AI extension are implemented but **not verified** here; AI listening
+  is implemented but its live call could not be verified (rejected key).
+* Single-user local app: no authentication; do not expose the server publicly.
+* Copyright: recomposing commercial soundtracks is for personal use; distributing the result
+  needs rights to the original recordings.
+
+## 7. Test results
+
+See [`TESTING.md`](TESTING.md).
+
+## 8. Project layout
+
+```
+ambient-composer/
+  backend/composer/   audio_io, analysis, compat, planner, transitions, dsp, render,
+                      service, store, jobs, api, providers/
+  backend/tests/      pytest suite (generates its own test soundtrack)
+  frontend/src/       React + TypeScript UI (Vite)
+  tools/              make_test_soundtrack.py, qa_plot.py
+  run.sh, .env.example
+```

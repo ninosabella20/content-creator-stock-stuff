@@ -1,0 +1,109 @@
+"""Audio ingestion: probing, decoding (FFmpeg), cached float arrays, waveform peaks.
+
+Uploaded files are never modified. Each one is decoded once to a 44.1 kHz stereo
+float32 ``.npy`` cache that the analysis and renderer memory-map, so long
+compositions never need every source fully in RAM.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+SR = 44100
+SUPPORTED = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aif", ".aiff"}
+
+
+class AudioError(RuntimeError):
+    """A file could not be read as audio (message is shown to the user)."""
+
+
+def require_ffmpeg() -> None:
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise AudioError("FFmpeg is not installed. Install it (e.g. `apt install ffmpeg` or "
+                         "`brew install ffmpeg`) and restart the server.")
+
+
+def probe(path: Path) -> dict:
+    require_ffmpeg()
+    p = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+         "stream=codec_name,sample_rate,channels:format=duration,bit_rate",
+         "-of", "json", str(path)], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise AudioError(f"Not a readable audio file ({p.stderr.strip()[:200] or 'ffprobe failed'}).")
+    info = json.loads(p.stdout or "{}")
+    streams = info.get("streams") or []
+    if not streams:
+        raise AudioError("The file contains no audio stream.")
+    s, f = streams[0], info.get("format", {})
+    dur = float(f.get("duration") or 0)
+    if dur <= 0:
+        raise AudioError("Could not determine the duration of the file.")
+    return {"codec": s.get("codec_name"), "sample_rate": int(s.get("sample_rate") or 0),
+            "channels": int(s.get("channels") or 0), "duration": dur,
+            "bit_rate": int(f.get("bit_rate") or 0) or None}
+
+
+def decode(path: Path, sr: int = SR) -> np.ndarray:
+    """Decode any FFmpeg-readable file to float32 stereo (n, 2) at ``sr``."""
+    require_ffmpeg()
+    p = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
+         "-af", "aresample=resampler=soxr", "-ar", str(sr), "-ac", "2", "-f", "f32le", "pipe:1"],
+        capture_output=True)
+    if p.returncode != 0:
+        raise AudioError(f"Decoding failed: {p.stderr.decode(errors='replace').strip()[:300]}")
+    x = np.frombuffer(p.stdout, dtype="<f4")
+    if x.size < sr * 2:
+        raise AudioError("The recording is shorter than one second.")
+    return x[: x.size // 2 * 2].reshape(-1, 2).copy()
+
+
+def ingest(src: Path, cache_npy: Path, preview_mp3: Path) -> dict:
+    """Probe + decode + cache. Returns basic facts about the recording."""
+    info = probe(src)
+    x = decode(src)
+    peak = float(np.abs(x).max())
+    if peak < 1e-4:
+        raise AudioError("The recording is silent.")
+    cache_npy.parent.mkdir(parents=True, exist_ok=True)
+    np.save(cache_npy, x)
+    encode_mp3(x, preview_mp3, bitrate="160k")
+    info.update({"duration": len(x) / SR, "peak_db": round(20 * np.log10(peak), 2),
+                 "clipped_samples": int((np.abs(x) >= 0.999).sum())})
+    return info
+
+
+def load_cached(cache_npy: Path, mmap: bool = True) -> np.ndarray:
+    return np.load(cache_npy, mmap_mode="r" if mmap else None)
+
+
+def to_mono(x: np.ndarray) -> np.ndarray:
+    return np.asarray(x, dtype=np.float32).mean(axis=1)
+
+
+def peaks(x: np.ndarray, buckets: int = 1600) -> list[list[float]]:
+    """[min, max] per bucket of the mono mix, for waveform drawing."""
+    m = to_mono(x) if x.ndim == 2 else np.asarray(x, dtype=np.float32)
+    buckets = max(1, min(buckets, len(m)))
+    edges = np.linspace(0, len(m), buckets + 1).astype(int)
+    out = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        seg = m[a:max(b, a + 1)]
+        out.append([round(float(seg.min()), 4), round(float(seg.max()), 4)])
+    return out
+
+
+def encode_mp3(x: np.ndarray, out: Path, bitrate: str = "320k", sr: int = SR) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pcm = np.ascontiguousarray(np.clip(x, -1, 1), dtype="<f4").tobytes()
+    p = subprocess.run(
+        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", str(sr),
+         "-ac", "2", "-i", "pipe:0", "-c:a", "libmp3lame", "-b:a", bitrate, str(out)],
+        input=pcm, capture_output=True)
+    if p.returncode != 0:
+        raise AudioError(f"MP3 encoding failed: {p.stderr.decode(errors='replace')[:300]}")

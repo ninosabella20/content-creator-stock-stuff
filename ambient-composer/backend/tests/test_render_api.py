@@ -1,0 +1,81 @@
+import json
+import time
+
+import numpy as np
+import soundfile as sf
+
+from composer import planner, render
+
+
+def test_render_master_and_qa(analysed, tmp_path):
+    analyses, info, caches = analysed
+    plan = planner.Planner(analyses, info, {"duration_min": 15}).build()
+    r = render.Renderer(caches, plan, analyses)
+    r.render(tmp_path / "pre.wav")
+    mi = render.master(tmp_path / "pre.wav", tmp_path / "c.wav", tmp_path / "c.mp3")
+    qa = render.qa_report(plan, mi, tmp_path / "c.wav", tmp_path / "c.mp3")
+    info_w = sf.info(str(tmp_path / "c.wav"))
+    assert info_w.frames == round(15 * 60 * 44100)
+    assert info_w.samplerate == 44100 and info_w.channels == 2 and info_w.subtype == "PCM_24"
+    assert qa["clipped_samples"] == 0 and qa["true_peak_dbtp"] < -0.5
+    assert abs(qa["integrated_lufs"] + 16) < 0.6
+    assert qa["silence_gaps"] == 0
+    assert abs(qa["mp3_duration_s"] - 900) < 0.2 and qa["mp3"]["bit_rate"] == "320000"
+    x, _ = sf.read(str(tmp_path / "c.wav"), frames=44100)
+    assert np.abs(x[:100]).max() < 0.01  # smooth beginning
+
+
+def _wait(c, jid, limit=600):
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        j = c.get(f"/api/jobs/{jid}").json()
+        if j["status"] in ("done", "error"):
+            return j
+        time.sleep(0.5)
+    raise TimeoutError
+
+
+def test_api_workflow_three_and_seven_tracks(ost, data_dir):
+    from fastapi.testclient import TestClient
+    from composer.api import app
+    c = TestClient(app)
+    files = sorted(p for p in ost.iterdir() if p.suffix in (".wav", ".mp3", ".flac"))
+    # 3 tracks
+    pid = c.post("/api/projects", json={"name": "Three"}).json()["id"]
+    assert c.post(f"/api/projects/{pid}/analyze", json={}).status_code == 400  # needs >= 3
+    r = c.post(f"/api/projects/{pid}/tracks", files=[("files", (f.name, f.read_bytes())) for f in files[:3]]).json()
+    assert all(x["ok"] for x in r["results"])
+    assert _wait(c, c.post(f"/api/projects/{pid}/analyze", json={}).json()["id"])["status"] == "done"
+    plan = c.post(f"/api/projects/{pid}/plan", json={"settings": {"duration_min": 15}}).json()
+    assert abs(plan["total_duration"] - 900) < 1e-3
+    assert c.post(f"/api/projects/{pid}/render").status_code == 400  # not approved
+    c.post(f"/api/projects/{pid}/plan/approve")
+    assert _wait(c, c.post(f"/api/projects/{pid}/render").json()["id"])["status"] == "done"
+    proj = c.get(f"/api/projects/{pid}").json()
+    rid = proj["renders"][0]["id"]
+    assert proj["renders"][0]["qa"]["clipped_samples"] == 0
+    mp3 = c.get(f"/api/projects/{pid}/renders/{rid}/composition.mp3?download=1")
+    assert mp3.status_code == 200 and mp3.content[:3] in (b"ID3", b"\xff\xfb")
+    part = c.get(f"/api/projects/{pid}/renders/{rid}/composition.wav", headers={"Range": "bytes=0-11"})
+    assert part.status_code == 206 and part.content[:4] == b"RIFF"
+    # 7 tracks + limit
+    pid7 = c.post("/api/projects", json={"name": "Seven"}).json()["id"]
+    r = c.post(f"/api/projects/{pid7}/tracks", files=[("files", (f.name, f.read_bytes())) for f in files]).json()
+    assert sum(x["ok"] for x in r["results"]) == 7
+    r = c.post(f"/api/projects/{pid7}/tracks", files=[("files", (files[0].name, files[0].read_bytes()))]).json()
+    assert not r["results"][0]["ok"] and "at most 7" in r["results"][0]["error"]
+    assert _wait(c, c.post(f"/api/projects/{pid7}/analyze", json={}).json()["id"])["status"] == "done"
+    comp = c.get(f"/api/projects/{pid7}/compatibility").json()
+    assert len(comp["tracks"]["matrix"]) == 7
+    plan = c.post(f"/api/projects/{pid7}/plan", json={"settings": {"duration_min": 60}}).json()
+    assert abs(plan["total_duration"] - 3600) < 1e-3
+    used = {b["track_id"] for b in plan["blocks"]}
+    assert len(used) >= 6
+    # edit: remove a recording -> plan invalidated
+    tid = proj["tracks"][0]["id"]
+    v = c.delete(f"/api/projects/{pid}/tracks/{tid}").json()
+    assert v["plan"] is None and len(v["tracks"]) == 2
+    # reorder
+    ids = [t["id"] for t in c.get(f"/api/projects/{pid7}").json()["tracks"]][::-1]
+    assert [t["id"] for t in c.post(f"/api/projects/{pid7}/tracks/order", json={"order": ids}).json()["tracks"]] == ids
+    json.dumps(plan)

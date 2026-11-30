@@ -1,0 +1,261 @@
+"""FastAPI application: JSON API under /api, built frontend served at /."""
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import audio_io, jobs, providers, service, store
+
+logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+app = FastAPI(title="Cinematic Ambient Composer", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
+                   allow_methods=["*"], allow_headers=["*"])
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+@app.exception_handler(service.UserError)
+async def user_error(_: Request, e: service.UserError):
+    return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+@app.exception_handler(jobs.JobError)
+async def job_error(_: Request, e: jobs.JobError):
+    return JSONResponse({"detail": str(e)}, status_code=409)
+
+
+@app.on_event("startup")
+def recover_interrupted() -> None:
+    """Jobs that were running when the server stopped are marked as interrupted."""
+    for meta in store.list_projects():
+        p = store.Project(meta["id"])
+
+        def fix(d):
+            for k, j in d.get("jobs", {}).items():
+                if j.get("status") in ("queued", "running"):
+                    j.update(status="error", error="Interrupted because the server restarted. Start it again.")
+            for r in d.get("renders", []):
+                if r.get("status") in ("queued", "running"):
+                    r.update(status="error", error="Interrupted because the server restarted.")
+            for t in d.get("tracks", []):
+                if t.get("analysis_status") == "running":
+                    t["analysis_status"] = "pending"
+        try:
+            p.update(fix)
+        except KeyError:
+            pass
+
+
+def _project(pid: str) -> store.Project:
+    p = store.Project(pid)
+    if not p.meta_path.exists():
+        raise HTTPException(404, "Project not found")
+    return p
+
+
+# ----------------------------------------------------------------- general
+@app.get("/api/health")
+def health():
+    ok = True
+    try:
+        audio_io.require_ffmpeg()
+    except audio_io.AudioError:
+        ok = False
+    return {"ok": True, "ffmpeg": ok, "providers": providers.registry()}
+
+
+@app.get("/api/projects")
+def list_projects():
+    return store.list_projects()
+
+
+@app.post("/api/projects")
+def create_project(body: dict = Body(default={})):
+    return store.create(body.get("name") or "Untitled soundtrack")
+
+
+@app.get("/api/projects/{pid}")
+def get_project(pid: str):
+    _project(pid)
+    return service.project_view(pid)
+
+
+@app.patch("/api/projects/{pid}")
+def patch_project(pid: str, body: dict = Body(...)):
+    p = _project(pid)
+    from .planner import merge_settings
+
+    def upd(d):
+        if "name" in body:
+            d["name"] = str(body["name"])[:120] or d["name"]
+        if "settings" in body:
+            d["settings"] = merge_settings({**d["settings"], **body["settings"]})
+        if "ai_listening" in body:
+            d["ai_listening"] = bool(body["ai_listening"])
+    p.update(upd)
+    return service.project_view(pid)
+
+
+@app.delete("/api/projects/{pid}")
+def delete_project(pid: str):
+    _project(pid)
+    store.delete(pid)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ tracks
+def _save_upload(f: UploadFile) -> Path:
+    fd, tmp = tempfile.mkstemp(suffix=Path(f.filename or "x").suffix, dir=store.ROOT if store.ROOT.exists() else None)
+    with os.fdopen(fd, "wb") as out:
+        shutil.copyfileobj(f.file, out, length=1024 * 1024)
+    return Path(tmp)
+
+
+@app.post("/api/projects/{pid}/tracks")
+def upload_tracks(pid: str, files: list[UploadFile] = File(...)):
+    _project(pid)
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    results = []
+    for f in files:
+        tmp = _save_upload(f)
+        try:
+            results.append({"ok": True, "track": service.add_track(pid, f.filename or "recording", tmp)})
+        except service.UserError as e:
+            results.append({"ok": False, "filename": f.filename, "error": str(e)})
+        finally:
+            tmp.unlink(missing_ok=True)
+    return {"results": results, "project": service.project_view(pid)}
+
+
+@app.put("/api/projects/{pid}/tracks/{tid}")
+def replace_track(pid: str, tid: str, file: UploadFile = File(...)):
+    _project(pid)
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    tmp = _save_upload(file)
+    try:
+        service.add_track(pid, file.filename or "recording", tmp, replace_tid=tid)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return service.project_view(pid)
+
+
+@app.delete("/api/projects/{pid}/tracks/{tid}")
+def delete_track(pid: str, tid: str):
+    _project(pid)
+    service.remove_track(pid, tid)
+    return service.project_view(pid)
+
+
+@app.post("/api/projects/{pid}/tracks/order")
+def order_tracks(pid: str, body: dict = Body(...)):
+    _project(pid)
+    service.reorder(pid, list(body.get("order", [])))
+    return service.project_view(pid)
+
+
+@app.get("/api/projects/{pid}/tracks/{tid}/preview.mp3")
+def track_preview(pid: str, tid: str):
+    p = _project(pid)
+    f = p.preview(tid)
+    if not f.exists():
+        raise HTTPException(404, "No preview")
+    return FileResponse(f, media_type="audio/mpeg")
+
+
+@app.get("/api/projects/{pid}/tracks/{tid}/peaks")
+def track_peaks(pid: str, tid: str):
+    p = _project(pid)
+    return store.read_json(p.peaks(tid), [])
+
+
+# --------------------------------------------------------- analysis / plan
+@app.post("/api/projects/{pid}/analyze")
+def analyze(pid: str, body: dict = Body(default={})):
+    _project(pid)
+    return jobs.public(service.start_analysis(pid, bool(body.get("force"))))
+
+
+@app.get("/api/projects/{pid}/compatibility")
+def compatibility(pid: str):
+    _project(pid)
+    return service.compatibility(pid)
+
+
+@app.post("/api/projects/{pid}/plan")
+def make_plan(pid: str, body: dict = Body(default={})):
+    _project(pid)
+    return service.generate_plan(pid, body.get("settings"))
+
+
+@app.put("/api/projects/{pid}/plan")
+def edit_plan(pid: str, body: dict = Body(...)):
+    _project(pid)
+    return service.edit_plan(pid, body.get("blocks", []), bool(body.get("fit")))
+
+
+@app.post("/api/projects/{pid}/plan/approve")
+def approve(pid: str):
+    _project(pid)
+    service.approve_plan(pid)
+    return service.project_view(pid)
+
+
+@app.get("/api/projects/{pid}/plan/transitions/{block_id}/preview.mp3")
+def preview(pid: str, block_id: str):
+    _project(pid)
+    return FileResponse(service.transition_preview(pid, block_id), media_type="audio/mpeg")
+
+
+# ------------------------------------------------------------------ render
+@app.post("/api/projects/{pid}/render")
+def start_render(pid: str):
+    _project(pid)
+    return jobs.public(service.start_render(pid))
+
+
+RENDER_FILES = {"composition.wav": "audio/wav", "composition.mp3": "audio/mpeg",
+                "peaks.json": "application/json", "report.json": "application/json",
+                "plan.json": "application/json"}
+
+
+@app.get("/api/projects/{pid}/renders/{rid}/{name}")
+def render_file(pid: str, rid: str, name: str, download: int = 0):
+    p = _project(pid)
+    if name not in RENDER_FILES or "/" in rid or ".." in rid:
+        raise HTTPException(404, "Not found")
+    f = p.render_dir(rid) / name
+    if not f.exists():
+        raise HTTPException(404, "Not found")
+    d = p.load()
+    stem = "".join(c if c.isalnum() or c in " -_" else "_" for c in d["name"]).strip() or "composition"
+    mins = int(round((next((r for r in d["renders"] if r["id"] == rid), {}).get("duration") or 0) / 60))
+    fname = f"{stem} - ambient {mins} min{Path(name).suffix}" if download else None
+    return FileResponse(f, media_type=RENDER_FILES[name], filename=fname)
+
+
+@app.get("/api/jobs/{jid}")
+def job(jid: str):
+    j = jobs.get(jid)
+    if not j:
+        raise HTTPException(404, "Unknown job")
+    return jobs.public(j)
+
+
+# -------------------------------------------------------------- frontend
+if FRONTEND.exists():
+    app.mount("/assets", StaticFiles(directory=FRONTEND / "assets"), name="assets")
+
+    @app.get("/{path:path}")
+    def spa(path: str):
+        f = FRONTEND / path
+        if path and f.is_file() and FRONTEND in f.resolve().parents:
+            return FileResponse(f)
+        return FileResponse(FRONTEND / "index.html")

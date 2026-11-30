@@ -1,0 +1,17 @@
+# Runtime (FFmpeg is installed separately: apt install ffmpeg / brew install ffmpeg)
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+librosa==1.0.1
+numpy==2.5.5
+scipy==1.18.1
+soundfile==0.14.0
+soxr==1.2.0
+pyloudnorm==0.2.0
+requests==2.34.2
+# Tests and QA tools
+pytest==9.2.0
+httpx==0.29.0
+matplotlib==3.11.2
+# Optional, large: local stem separation (pulls PyTorch)
+# demucs
