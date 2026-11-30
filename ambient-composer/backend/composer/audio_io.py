@@ -14,7 +14,9 @@ from pathlib import Path
 import numpy as np
 
 SR = 44100
-SUPPORTED = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aif", ".aiff"}
+SUPPORTED = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aif", ".aiff", ".aac", ".opus", ".wma"}
+# Video files are accepted too: only their sound is used (the picture is discarded).
+VIDEO = {".mov", ".mp4", ".m4v", ".mkv", ".webm", ".avi", ".3gp", ".mts"}
 
 
 class AudioError(RuntimeError):
@@ -30,22 +32,29 @@ def require_ffmpeg() -> None:
 def probe(path: Path) -> dict:
     require_ffmpeg()
     p = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
-         "stream=codec_name,sample_rate,channels:format=duration,bit_rate",
+        ["ffprobe", "-v", "error", "-show_entries",
+         "stream=codec_type,codec_name,sample_rate,channels,disposition:format=duration,bit_rate,format_name",
          "-of", "json", str(path)], capture_output=True, text=True)
     if p.returncode != 0:
-        raise AudioError(f"Not a readable audio file ({p.stderr.strip()[:200] or 'ffprobe failed'}).")
+        raise AudioError("This file could not be read as audio or video. Try exporting it again as "
+                         "MP3, WAV, FLAC or a normal MOV/MP4 video.")
     info = json.loads(p.stdout or "{}")
-    streams = info.get("streams") or []
+    all_streams = info.get("streams") or []
+    streams = [s for s in all_streams if s.get("codec_type") == "audio"]
+    has_video = any(s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")
+                    for s in all_streams)
     if not streams:
-        raise AudioError("The file contains no audio stream.")
+        if has_video:
+            raise AudioError("This video has no sound track. (A Mac screen recording only captures sound "
+                             "if a microphone or audio source is selected in the recording options.)")
+        raise AudioError("The file contains no audio.")
     s, f = streams[0], info.get("format", {})
     dur = float(f.get("duration") or 0)
     if dur <= 0:
         raise AudioError("Could not determine the duration of the file.")
     return {"codec": s.get("codec_name"), "sample_rate": int(s.get("sample_rate") or 0),
             "channels": int(s.get("channels") or 0), "duration": dur,
-            "bit_rate": int(f.get("bit_rate") or 0) or None}
+            "bit_rate": int(f.get("bit_rate") or 0) or None, "has_video": has_video}
 
 
 def decode(path: Path, sr: int = SR) -> np.ndarray:
@@ -96,6 +105,17 @@ def peaks(x: np.ndarray, buckets: int = 1600) -> list[list[float]]:
         seg = m[a:max(b, a + 1)]
         out.append([round(float(seg.min()), 4), round(float(seg.max()), 4)])
     return out
+
+
+def encode_audio(x: np.ndarray, out: Path, fmt: str, sr: int = SR) -> None:
+    """Lossless FLAC (24-bit) or WAV (24-bit) from a float array."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pcm = np.ascontiguousarray(np.clip(x, -1, 1), dtype="<f4").tobytes()
+    codec = ["-c:a", "flac", "-sample_fmt", "s32"] if fmt == "flac" else ["-c:a", "pcm_s24le"]
+    p = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", str(sr),
+                        "-ac", "2", "-i", "pipe:0", *codec, str(out)], input=pcm, capture_output=True)
+    if p.returncode != 0:
+        raise AudioError(f"Audio encoding failed: {p.stderr.decode(errors='replace')[:300]}")
 
 
 def encode_mp3(x: np.ndarray, out: Path, bitrate: str = "320k", sr: int = SR) -> None:

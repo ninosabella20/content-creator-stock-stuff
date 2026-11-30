@@ -99,6 +99,8 @@ export interface Track {
   analysis_error?: string | null;
   clipped_samples: number;
   peak_db: number;
+  from_video?: boolean;
+  stored_as?: string;
   analysis?: TrackAnalysis;
 }
 

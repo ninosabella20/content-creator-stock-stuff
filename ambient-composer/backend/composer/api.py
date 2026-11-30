@@ -170,6 +170,27 @@ def track_preview(pid: str, tid: str):
     return FileResponse(f, media_type="audio/mpeg")
 
 
+@app.get("/api/projects/{pid}/tracks/{tid}/audio.{fmt}")
+def track_audio(pid: str, tid: str, fmt: str):
+    """The recording's sound as a downloadable file (also turns a video into audio)."""
+    p = _project(pid)
+    if fmt not in ("mp3", "wav"):
+        raise HTTPException(404, "Use .mp3 or .wav")
+    d = p.load()
+    t = next((x for x in d["tracks"] if x["id"] == tid), None)
+    if not t or not p.cache(tid).exists():
+        raise HTTPException(404, "Unknown recording")
+    out = p.dir / "exports" / f"{tid}.{fmt}"
+    if not out.exists():
+        x = audio_io.load_cached(p.cache(tid))
+        if fmt == "mp3":
+            audio_io.encode_mp3(x, out, "320k")
+        else:
+            audio_io.encode_audio(x, out, "wav")
+    stem = Path(t["filename"]).stem or "recording"
+    return FileResponse(out, media_type="audio/mpeg" if fmt == "mp3" else "audio/wav", filename=f"{stem}.{fmt}")
+
+
 @app.get("/api/projects/{pid}/tracks/{tid}/peaks")
 def track_peaks(pid: str, tid: str):
     p = _project(pid)

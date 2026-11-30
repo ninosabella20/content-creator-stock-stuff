@@ -294,3 +294,4 @@ a { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation-duration: 0.01ms !important; }
 }
+.video-tag { font-size: 10.5px; padding: 0 6px; margin-right: 6px; border-radius: 6px; border: 1px solid rgba(156, 207, 216, 0.45); color: var(--accent-2); }

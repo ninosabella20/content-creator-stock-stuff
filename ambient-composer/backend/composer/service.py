@@ -16,7 +16,7 @@ from . import audio_io, jobs, planner, providers, render, store
 from .compat import Compat
 
 log = logging.getLogger(__name__)
-MAX_UPLOAD_MB = 400
+MAX_UPLOAD_MB = 4000  # videos can be large; only their sound is kept
 
 
 class UserError(ValueError):
@@ -26,9 +26,11 @@ class UserError(ValueError):
 # ------------------------------------------------------------------ tracks
 def add_track(pid: str, filename: str, tmp_path: Path, replace_tid: str | None = None) -> dict:
     p = store.Project(pid)
+    # The extension is only a hint: FFmpeg decides whether the file is readable, so
+    # files with odd or missing extensions (e.g. from converters) still work.
     ext = Path(filename).suffix.lower()
-    if ext not in audio_io.SUPPORTED:
-        raise UserError(f"{filename}: unsupported format. Use MP3, WAV or FLAC.")
+    if ext not in audio_io.SUPPORTED and ext not in audio_io.VIDEO:
+        ext = ".bin"
     size = tmp_path.stat().st_size
     if size > MAX_UPLOAD_MB * 1024 * 1024:
         raise UserError(f"{filename}: larger than {MAX_UPLOAD_MB} MB.")
@@ -42,7 +44,7 @@ def add_track(pid: str, filename: str, tmp_path: Path, replace_tid: str | None =
     src = p.source(tid, ext)
     src.parent.mkdir(parents=True, exist_ok=True)
     # remove previous source of a replaced track (any extension)
-    for old in src.parent.glob(f"{tid}.*"):
+    for old in list(src.parent.glob(f"{tid}.*")) + list((p.dir / "exports").glob(f"{tid}.*")):
         old.unlink(missing_ok=True)
     shutil.move(str(tmp_path), src)
     try:
@@ -51,6 +53,13 @@ def add_track(pid: str, filename: str, tmp_path: Path, replace_tid: str | None =
         src.unlink(missing_ok=True)
         raise UserError(f"{filename}: {e}") from e
     x = audio_io.load_cached(p.cache(tid))
+    from_video = bool(info.get("has_video")) or ext == ".bin"
+    if from_video:
+        # keep a lossless copy of the sound instead of a potentially huge video
+        flac = p.source(tid, ".flac")
+        audio_io.encode_audio(x, flac, "flac")
+        src.unlink(missing_ok=True)
+        src = flac
     store.save_json(p.peaks(tid), audio_io.peaks(x, 1600))
     p.analysis_path(tid).unlink(missing_ok=True)
     p.invalidate_analysis()
@@ -58,6 +67,7 @@ def add_track(pid: str, filename: str, tmp_path: Path, replace_tid: str | None =
            "format": info["codec"], "sample_rate": info["sample_rate"], "channels": info["channels"],
            "bit_rate": info.get("bit_rate"), "peak_db": info["peak_db"],
            "clipped_samples": info["clipped_samples"], "status": "ready", "analysis_status": "pending",
+           "from_video": bool(info.get("has_video")), "stored_as": src.suffix.lstrip("."),
            "added": time.time()}
 
     def upd(d):
@@ -80,7 +90,7 @@ def remove_track(pid: str, tid: str) -> None:
         d["plan"], d["plan_approved"] = None, False
         d["settings"]["excluded_tracks"] = [x for x in d["settings"].get("excluded_tracks", []) if x != tid]
     p.update(upd)
-    for f in list((p.dir / "sources").glob(f"{tid}.*")) + [p.cache(tid), p.preview(tid), p.peaks(tid),
+    for f in list((p.dir / "sources").glob(f"{tid}.*")) + list((p.dir / "exports").glob(f"{tid}.*")) + [p.cache(tid), p.preview(tid), p.peaks(tid),
                                                           p.analysis_path(tid)]:
         Path(f).unlink(missing_ok=True)
     p.invalidate_analysis()

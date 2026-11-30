@@ -61,6 +61,7 @@ export const api = {
 
 export const urls = {
   trackPreview: (id: string, tid: string) => `${P(id)}/tracks/${tid}/preview.mp3`,
+  trackAudio: (id: string, tid: string, fmt: "mp3" | "wav") => `${P(id)}/tracks/${tid}/audio.${fmt}`,
   transitionPreview: (id: string, bid: string, v: string) => `${P(id)}/plan/transitions/${bid}/preview.mp3?v=${v}`,
   renderFile: (id: string, rid: string, name: string, download = false) =>
     `${P(id)}/renders/${rid}/${name}${download ? "?download=1" : ""}`,

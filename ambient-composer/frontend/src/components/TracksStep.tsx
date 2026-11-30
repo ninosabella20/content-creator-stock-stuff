@@ -6,7 +6,9 @@ import { fmtBytes, fmtTime, trackColor } from "../util";
 import type { StepProps } from "./ProjectView";
 import { Waveform } from "./Waveform";
 
-const ACCEPT = ".mp3,.wav,.flac,audio/mpeg,audio/wav,audio/x-wav,audio/flac";
+// Audio or video: for videos only the sound is used. FFmpeg decides what is readable,
+// so the picker is a hint, not a filter (drag & drop accepts any file).
+const ACCEPT = "audio/*,video/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.aif,.aiff,.mov,.mp4,.m4v,.mkv,.webm,.avi";
 
 export function TracksStep({ project, setProject, go }: StepProps) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,8 +49,9 @@ export function TracksStep({ project, setProject, go }: StepProps) {
         <div>
           <h2>Recordings</h2>
           <p className="muted">
-            Add {limits.min_tracks}–{limits.max_tracks} recordings from the same soundtrack (MP3, WAV or FLAC). Order
-            here does not have to be musical — the analysis works out how the pieces relate.
+            Add {limits.min_tracks}–{limits.max_tracks} recordings from the same soundtrack — audio files (MP3, WAV,
+            FLAC, M4A…) or videos (MOV, MP4…); from a video only the sound is used. Order here does not have to be
+            musical — the analysis works out how the pieces relate.
           </p>
         </div>
         <button className="btn primary" disabled={tracks.length < limits.min_tracks} onClick={() => go("analysis")}>
@@ -92,7 +95,8 @@ export function TracksStep({ project, setProject, go }: StepProps) {
             <b>Drop recordings here</b> or click to choose files
           </div>
           <div className="muted small">
-            {room} of {limits.max_tracks} slots free · originals are kept unmodified
+            {room} of {limits.max_tracks} slots free · audio or video · audio originals are kept unmodified; from
+            videos a lossless copy of the sound is kept
           </div>
         </div>
       )}
@@ -191,6 +195,7 @@ function TrackCard(props: {
             {t.filename}
           </div>
           <div className="muted small">
+            {t.from_video && <span className="video-tag">sound from video</span>}
             {fmtTime(t.duration)} · {fmtBytes(t.size)} · {t.format?.toUpperCase()} {t.sample_rate / 1000} kHz{" "}
             {t.channels === 1 ? "mono" : "stereo"} · <span className="ok-text">Decoded</span> ·{" "}
             <span className={t.analysis_status === "done" ? "ok-text" : t.analysis_status === "error" ? "err-text" : ""}>
@@ -206,6 +211,12 @@ function TrackCard(props: {
           <button className="icon-btn" disabled={i === count - 1} onClick={() => props.onMove(i, i + 1)} aria-label="Move down">
             ↓
           </button>
+          <a className="btn ghost small" href={urls.trackAudio(pid, t.id, "mp3")} title="Download this recording's sound as MP3 (320 kbps)">
+            ↓ MP3
+          </a>
+          <a className="btn ghost small" href={urls.trackAudio(pid, t.id, "wav")} title="Download this recording's sound as lossless WAV">
+            ↓ WAV
+          </a>
           <button className="btn ghost small" onClick={() => rep.current?.click()}>
             Replace
           </button>

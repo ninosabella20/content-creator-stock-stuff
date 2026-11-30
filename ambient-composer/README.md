@@ -66,7 +66,11 @@ Projects, uploads and renders are stored in `ambient-composer/data/` (or `COMPOS
 
 ## 2. Using the app
 
-1. **Recordings** – drop 3–7 MP3/WAV/FLAC files. Each shows duration, size, format, waveform,
+1. **Recordings** – drop 3–7 audio files (MP3, WAV, FLAC, M4A, AAC, OGG, AIFF) **or videos
+   (MOV, MP4, M4V, MKV, WebM, AVI)** – from a video only the sound is used, and a lossless FLAC of
+   it is kept instead of the video. Files with odd or missing extensions are accepted if FFmpeg
+   can read them. Each recording has **↓ MP3 / ↓ WAV** buttons, so the app also works as a
+   video-to-audio converter. Each shows duration, size, format, waveform,
    decoding and analysis status, and can be played (click the waveform to seek), replaced,
    removed or reordered. Originals are stored unmodified.
 2. **Analysis** – tempo, key, harmony, timbre, melodic activity, dynamics, sections with role,
