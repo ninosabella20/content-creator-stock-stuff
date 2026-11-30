@@ -27,7 +27,7 @@ cd ambient-composer
 ./run.sh
 ```
 
-`run.sh` creates `.venv`, installs `backend/requirements.txt`, builds the frontend once, and serves
+`run.sh` checks the required programs, creates `.venv`, installs `backend/requirements.txt` (pre-built packages only, never compiling), builds the frontend when it changed, logs to `startup.log`, and serves
 app + API at <http://127.0.0.1:8000>. Manual equivalent:
 
 ```bash

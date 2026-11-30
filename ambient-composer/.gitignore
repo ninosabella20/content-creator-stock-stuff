@@ -11,3 +11,4 @@ __pycache__/
 *.npy
 .env
 frontend/*.tsbuildinfo
+startup.log

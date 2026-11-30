@@ -25,6 +25,6 @@ jobs:
         with:
           node-version: "22"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libsndfile1 > /dev/null
-      - run: pip install -q -r backend/requirements.txt
+      - run: pip install -q -r backend/requirements-dev.txt
       - run: python -m pytest -q
       - run: cd frontend && npm ci --no-audit --no-fund && npm run build
