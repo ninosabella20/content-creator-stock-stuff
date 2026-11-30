@@ -1,0 +1,74 @@
+# Test results
+
+Environment: Linux container, 4 CPU cores, 15 GB RAM, Python 3.13, librosa 1.0.1, FFmpeg,
+Chromium (Playwright). Date: 30 Nov 2026.
+
+## Test material
+
+No real soundtrack recordings were available, so `tools/make_test_soundtrack.py` synthesises a
+copyright-free 7-cue "score" with known ground truth: keys D minor / F major / D minor / A minor
+/ C minor / B♭ major / D minor; tempi 90 / 112 / 66 / free-time 60 / 140 / 72 / 80 BPM;
+orchestral-like additive strings, pads, brass, piano, harp, choir, percussion and an electronic
+pulse; two leitmotifs (A and B) restated across cues in different keys, tempi and
+instrumentation; mixed WAV/MP3/FLAC files; 0:51–2:12 per cue (9:23 in total). It is a sketch
+orchestra, not a stand-in for a real recording – see limitations.
+
+## Automated tests (`python -m pytest -q`) – 27 passed
+
+| Area | What is verified |
+|---|---|
+| Ingestion | WAV/MP3/FLAC decode; non-audio and silent files rejected with a message |
+| DSP | streaming BS.1770 loudness equals pyloudnorm (< 0.01 LU); limiter ceiling; equal-power curves sum to constant power; time-stretch length/level; reverb tail |
+| Analysis | ≥ 6/7 keys correct (actual: 7/7); tempo of the pulsed cue ±4 BPM and any reported tempo equals the truth or an octave of it; sections tile each recording; every section has role/energy; a theme spanning ≥ 2 recordings; compatibility scores bounded and explained |
+| Planner | exact length for **15, 30, 45, 60, 90, 120 min**; contiguous timeline; correct number of acts per duration; themes introduced early and returning late; no unvaried original repeated within 3 min; ≥ 3 different transition techniques and lengths; excluded recording unused; settings change the material mix; edited plans (move/remove/change treatment) rebuild and fit exactly |
+| Render | 15-min render: sample-exact length, 44.1 kHz stereo 24-bit WAV, 0 clipped samples, true peak < −0.5 dBTP, −16 ± 0.6 LUFS, no silent gaps, MP3 320 kbps with correct duration, smooth start |
+| API | full workflow with **3 recordings** (analysis refused below 3, render refused before approval, render, MP3 download, HTTP range request) and with **7 recordings** (8th rejected, 7×7 matrix, 60-min plan using ≥ 6 recordings, removal invalidates plan, reorder) |
+
+## Browser test (Playwright, Chromium)
+
+Upload 5 files → reorder → analyse → compatibility (cell breakdown) → 15-min plan → transition
+preview → remove a block → apply → fit → approve → render → play → next-section navigation.
+**No console errors.** Also checked at phone width (390 px) after fixing a horizontal-overflow bug.
+Screenshots: `docs/ui-plan.png`, `docs/ui-player.png`.
+
+## Full-length renders (7 recordings, 9:23 of source material)
+
+| Duration / settings | Render time | Length | Loudness | True peak | Clipped | Gaps | QA |
+|---|---|---|---|---|---|---|---|
+| 15 min, defaults | 0.8 min | 900.000 s | −16.0 LUFS | −1.2 dBTP | 0 | 0 | pass |
+| 30 min, subtle / gradual blending / high preservation | 2.1 min | 1800.000 s | −16.0 | −1.2 | 0 | 0 | pass |
+| **60 min, defaults** | **3.2 min** | **3600.000 s** | −16.0 | −1.2 | 0 | 0 | pass |
+| 120 min, strong / atmospheric / high variation | 9.6 min | 7200.000 s | −16.0 | −1.2 | 0 | 0 | 1 note* |
+
+MP3 durations matched within 0.05 s (encoder padding). *One deliberate 20-s swell from a quiet
+to a loud passage measured 10.4 LU over a 6-s window.
+
+`docs/qa-60min-overview.png` shows the 60-min result: spectrogram, plan blocks and short-term
+loudness. The establish → develop → deep ambient (30–40 min, sparser and darker) → return →
+fading resolution arc is visible, and loudness stays within roughly −13 to −20 LUFS.
+
+## Defects found by testing and fixed
+
+1. **Fragmented arrangement** (121 blocks, a cut every ~15 s) → planning over multi-section
+   passages that keep the original flow.
+2. **Near-silent gaps** (QA + spectrogram): bridges and textures stretched a recording's fade-out
+   into 40 s of near-silence → textures use the loudest window with quiet edges trimmed.
+3. **Holes at recording boundaries**: a natural ending meeting a start from silence left a dip to
+   −60 LUFS (+24 LU jump) → missing pre/post-roll is synthesised as a short freeze; near-silent
+   junctions get a bridge; large level differences get long swells. Max 1-s loudness step in the
+   60-min piece: 23.8 → 9.3 LU.
+4. **Inter-sample peaks** at −0.49 dBTP → 4× oversampled true-peak limiting (now −1.2 dBTP).
+5. **Unvaried repeats too close together** with very little material → hard minimum interval.
+6. Tempo octave errors and false pulse confidence on sustained cues, theme detection fooled by
+   accompaniment harmonics, a chord-numeral integer overflow, a mobile layout overflow.
+
+## Not verified
+
+* **Listening.** I had no audio playback, so musical quality was judged from spectrograms,
+  loudness, QA and the plan structure, not by ear. Before trusting the defaults, listen to
+  renders made from real soundtracks, especially transitions, textures and reprises.
+* Real orchestral, electronic and hybrid scores (only the synthetic set was available).
+* Gemini AI listening: implemented; the live request was rejected because the environment's
+  API key was invalid.
+* Stable Audio extension and Demucs stems: implemented behind the provider interface, never
+  executed (no key; model weights not downloadable here).

@@ -35,13 +35,17 @@ def main(argv=None):
     plan = json.loads(a.plan.read_text())
     info = sf.info(str(a.wav))
     t1 = a.t1 or info.duration
-    x, sr = sf.read(str(a.wav), start=int(a.t0 * info.samplerate), stop=int(t1 * info.samplerate),
-                    dtype="float32", always_2d=True)
-    y = librosa.resample(x.mean(axis=1), orig_sr=sr, target_sr=11025)
+    from scipy.signal import resample_poly
+    sr = info.samplerate
+    m = dsp.LoudnessMeter(sr)
+    ys = []
+    for blk in sf.blocks(str(a.wav), blocksize=sr * 30, start=int(a.t0 * sr), stop=int(t1 * sr),
+                         dtype="float32", always_2d=True):  # streamed: works for 2 h files
+        m.add(blk)
+        ys.append(resample_poly(blk.mean(axis=1), 1, 4).astype(np.float32))
+    y = np.concatenate(ys)
     hop = 512 if t1 - a.t0 < 300 else 2048
     M = librosa.power_to_db(librosa.feature.melspectrogram(y=y, sr=11025, hop_length=hop, n_mels=96), ref=np.max)
-    m = dsp.LoudnessMeter(sr)
-    m.add(x)
     st = m.short_term()
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(16, 7), sharex=True, gridspec_kw={"height_ratios": [3, 1.3]})
     ax1.imshow(M, origin="lower", aspect="auto", cmap="magma", extent=[a.t0, t1, 0, 96], vmin=-80, vmax=0)

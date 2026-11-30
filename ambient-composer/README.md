@@ -237,7 +237,13 @@ of texture passages (≈ 10–25 for 60 min → ≈ $2–5 per render).
 
 ## 7. Test results
 
-See [`TESTING.md`](TESTING.md).
+Summary (details in [`TESTING.md`](TESTING.md)): 27 automated tests pass (DSP, analysis vs
+ground truth, planner for all six durations, render/master/QA, API with 3 and 7 recordings),
+plus a full browser walkthrough. Full renders from 7 recordings (9:23 of source): 15, 30, 60 and
+120 min all sample-exact, −16.0 LUFS, −1.2 dBTP, 0 clipped samples, 0 gaps; a 60-min piece
+renders in ~3 min on 4 cores.
+
+![60-minute composition: spectrogram, plan blocks and loudness](docs/qa-60min-overview.png)
 
 ## 8. Project layout
 

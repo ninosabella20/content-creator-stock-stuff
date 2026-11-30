@@ -1,5 +1,9 @@
 # Daily Market Brief: automated media production
 
+> **Also in this repository:** [`ambient-composer/`](ambient-composer/README.md) — a separate
+> web app that recomposes 3–7 soundtrack recordings into one continuous 15–120 minute cinematic
+> ambient piece. It shares no code with the briefing pipeline below.
+
 Turns the data that [Market Brief](https://ninosabella20.github.io/market-brief/) publishes every
 morning into a ~10-minute daily news briefing:
 
