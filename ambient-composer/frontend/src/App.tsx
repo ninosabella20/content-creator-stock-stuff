@@ -34,6 +34,7 @@ export function App() {
           <span>Ambient Composer</span>
         </button>
         <span className="topbar-note">Extended cinematic compositions from your soundtrack recordings</span>
+        <span className="topbar-version" title="Interface build">v{__BUILD__}</span>
       </header>
       {!ffmpeg && (
         <div className="banner error">FFmpeg was not found on the server. Install it and restart the backend.</div>

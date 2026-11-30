@@ -53,7 +53,7 @@ export function GenerateStep({ project, setProject, refresh, go }: StepProps) {
       </header>
       {err && <div className="banner error">{err}</div>}
       {job && <JobBar job={job} />}
-      {current && <CoverCard project={project} setProject={setProject} />}
+      <CoverCard project={project} setProject={setProject} />
       {current && <RenderPlayer pid={project.id} render={current} trackIndex={(t) => project.tracks.findIndex((x) => x.id === t)}
         trackName={(t) => project.tracks.find((x) => x.id === t)?.filename.replace(/\.[^.]+$/, "") ?? t} />}
       {project.renders.length > 0 && (
