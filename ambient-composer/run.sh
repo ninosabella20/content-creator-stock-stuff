@@ -55,6 +55,13 @@ fi
 
 step 5 "Starting the app"
 [ -f .env ] && set -a && . ./.env && set +a
+# open the browser by itself once the server answers (macOS)
+if [ "$(uname)" = "Darwin" ]; then
+  ( for i in $(seq 1 120); do
+      if curl -s -o /dev/null "http://127.0.0.1:${PORT:-8000}/api/health"; then open "http://127.0.0.1:${PORT:-8000}"; break; fi
+      sleep 1
+    done ) &
+fi
 echo
 echo "    Ready in a moment at  http://127.0.0.1:8000"
 echo "    Keep this window open while you use the app. Close it (or press Ctrl+C) to stop."
