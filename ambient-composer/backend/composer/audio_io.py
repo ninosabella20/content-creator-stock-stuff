@@ -57,13 +57,26 @@ def probe(path: Path) -> dict:
             "bit_rate": int(f.get("bit_rate") or 0) or None, "has_video": has_video}
 
 
+# Best resampler first; FFmpeg builds without libsoxr (e.g. some Homebrew builds) fall back
+# to FFmpeg's own resampler with high-quality settings. The working one is remembered.
+RESAMPLERS = ["resampler=soxr", "resampler=swr:filter_size=64:phase_shift=10:cutoff=0.97"]
+_RESAMPLER: str | None = None
+
+
 def decode(path: Path, sr: int = SR) -> np.ndarray:
     """Decode any FFmpeg-readable file to float32 stereo (n, 2) at ``sr``."""
     require_ffmpeg()
-    p = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
-         "-af", "aresample=resampler=soxr", "-ar", str(sr), "-ac", "2", "-f", "f32le", "pipe:1"],
-        capture_output=True)
+    global _RESAMPLER
+    order = [_RESAMPLER] if _RESAMPLER else RESAMPLERS
+    p = None
+    for rs in order:
+        p = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn",
+             "-af", f"aresample={rs}", "-ar", str(sr), "-ac", "2", "-f", "f32le", "pipe:1"],
+            capture_output=True)
+        if p.returncode == 0:
+            _RESAMPLER = rs
+            break
     if p.returncode != 0:
         raise AudioError(f"Decoding failed: {p.stderr.decode(errors='replace').strip()[:300]}")
     x = np.frombuffer(p.stdout, dtype="<f4")

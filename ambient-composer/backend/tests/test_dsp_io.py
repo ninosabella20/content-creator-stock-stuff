@@ -68,3 +68,12 @@ def test_reverb_tail_extends():
     x = tone(1)
     y = dsp.reverb(x, 2.0, 0.3, tail=True)
     assert len(y) > len(x) and np.abs(y[len(x) + SR // 2:]).max() > 1e-4
+
+
+def test_decode_falls_back_when_soxr_is_missing(ost, monkeypatch):
+    """Some FFmpeg builds (e.g. Homebrew) lack libsoxr: decoding must still work."""
+    monkeypatch.setattr(audio_io, "RESAMPLERS", ["resampler=not_available_engine", audio_io.RESAMPLERS[1]])
+    monkeypatch.setattr(audio_io, "_RESAMPLER", None)
+    f = next(p for p in ost.iterdir() if p.suffix == ".mp3")
+    x = audio_io.decode(f)
+    assert len(x) > SR * 10 and audio_io._RESAMPLER == audio_io.RESAMPLERS[1]
