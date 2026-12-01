@@ -594,6 +594,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-11-30": {
+      "date": "2026-11-30",
+      "status": "published",
+      "run_id": "46603160815",
+      "updated_at": "2026-12-01T08:12:22+00:00",
+      "generator": "gemini:gemini-3.6-flash",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 534.782,
+      "words": 1385,
+      "story_urls": [
+        "https://finance.yahoo.com/technology/ai/articles/michael-burry-sees-more-pain-030715705.html",
+        "https://finance.yahoo.com/media-advertising/articles/youtube-nears-largest-settlement-ever-162159547.html",
+        "https://finance.yahoo.com/markets/stocks/articles/elon-musks-3-5-trillion-033018391.html",
+        "https://finance.yahoo.com/media-advertising/articles/walmart-wins-black-friday-leans-213248300.html",
+        "https://finance.yahoo.com/markets/stocks/articles/market-chatter-jpmorgan-deploys-10-180717240.html",
+        "https://finance.yahoo.com/m/fa9d410e-1a13-3bd0-83ee-e94f10b73e73/the-race-for-the-next.html",
+        "https://finance.yahoo.com/energy/articles/does-ge-vernova-gev-mean-231459484.html",
+        "https://finance.yahoo.com/markets/stocks/articles/3-u-steel-stocks-tariff-100834717.html",
+        "https://finance.yahoo.com/energy/articles/targa-buy-kinetik-13-3-014100954.html",
+        "https://finance.yahoo.com/markets/stocks/articles/stock-leaps-spacex-reportedly-chooses-221741161.html",
+        "https://finance.yahoo.com/real-estate/articles/prologis-sells-lehigh-valley-warehouse-183455629.html"
+      ],
+      "produced_at": "2026-12-01T08:12:12+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "Eg9Al3ZfOKM",
+        "url": "https://youtu.be/Eg9Al3ZfOKM",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "30 Nov 2026: Tech & Energy Rally caps Volatile November",
+        "description": "The S&P 500 rose 0.63 percent on Monday to finish a volatile November, driven by a rebound in tech mega-caps and energy stocks. Alphabet jumped following a historic settlement, while Tesla eyed a massive SpaceX combination and Bloom Energy surged on AI power news.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:15 Market Overview\n00:54 Information Technology: Nvidia Corporation\n01:34 Communication Services: Alphabet Inc.\n02:13 Consumer Discretionary: Tesla, Inc.\n02:48 Consumer Staples: Walmart Inc.\n03:23 Financials: JPMorgan Chase & Co.\n03:59 Health Care: Summit Therapeutics Inc.\n04:34 Industrials: GE Vernova Inc.\n05:10 Materials: Nucor Corporation\n05:42 Energy: Targa Resources Corp.\n06:17 Utilities: Bloom Energy Corporation\n06:50 Real Estate: Prologis, Inc.\n07:25 Geopolitical Intelligence\n08:24 The Takeaway\n\nSources\n• Information Technology: Nvidia Corporation (NVDA): Nvidia GPU Rental Rates Drop 30% to 40%, Signaling Demand Risk [Benzinga, 2026-12-01] https://finance.yahoo.com/technology/ai/articles/michael-burry-sees-more-pain-030715705.html\n• Communication Services: Alphabet Inc. (GOOGL): YouTube Agrees to Historic $3 Billion Addiction Settlement with U.S. School Districts [TIKR, 2026-11-30] https://finance.yahoo.com/media-advertising/articles/youtube-nears-largest-settlement-ever-162159547.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla and SpaceX Form Five-Director Committee for Proposed $3.5 Trillion Merger [Benzinga, 2026-12-01] https://finance.yahoo.com/markets/stocks/articles/elon-musks-3-5-trillion-033018391.html\n• Consumer Staples: Walmart Inc. (WMT): Walmart Leads Black Friday Retail Outperformance via Grocery Strength [MediaPost, 2026-11-30] https://finance.yahoo.com/media-advertising/articles/walmart-wins-black-friday-leans-213248300.html\n• Financials: JPMorgan Chase & Co. (JPM): JPMorgan Chase Deploys $10 Billion Into UK Defense Sector [MT Newswires, 2026-11-30] https://finance.yahoo.com/markets/stocks/articles/market-chatter-jpmorgan-deploys-10-180717240.html\n• Health Care: Summit Therapeutics Inc. (SMMT): Summit Therapeutics' Ivonescimab Outperforms Keytruda in Phase 3 Trial [Barrons.com, 2026-11-30] https://finance.yahoo.com/m/fa9d410e-1a13-3bd0-83ee-e94f10b73e73/the-race-for-the-next.html\n• Industrials: GE Vernova Inc. (GEV): New York Approves $228 Million Offshore Wind Port Investment Signaling Demand for GE Vernova [Simply Wall St., 2026-11-30] https://finance.yahoo.com/energy/articles/does-ge-vernova-gev-mean-231459484.html\n• Materials: Nucor Corporation (NUE): U.S. Tariff Action Targets 14 Trading Partners, Shifting Pricing Power for Steel Producers [Simply Wall St., 2026-11-28] https://finance.yahoo.com/markets/stocks/articles/3-u-steel-stocks-tariff-100834717.html\n• Energy: Targa Resources Corp. (TRGP): Targa Resources to Acquire Kinetik Holdings for $13.3 Billion [Oilprice.com, 2026-12-01] https://finance.yahoo.com/energy/articles/targa-buy-kinetik-13-3-014100954.html\n• Utilities: Bloom Energy Corporation (BE): SpaceX Reports Selection of Bloom Energy Fuel Cells for 4.3 GW Starbase AI Campus [Stocktwits, 2026-11-30] https://finance.yahoo.com/markets/stocks/articles/stock-leaps-spacex-reportedly-chooses-221741161.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-11-30",
+        "date": "2026-11-30",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-11-30/market-brief-daily-2026-11-30.mp3",
+        "mp3_bytes": 8693704,
+        "duration": 535
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
