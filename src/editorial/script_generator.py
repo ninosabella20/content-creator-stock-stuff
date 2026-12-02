@@ -85,7 +85,7 @@ On-screen text (for the video; short, no full sentences needed)
 OUTPUT = """
 Return ONLY a JSON object with exactly this shape:
 {
-  "title_hook": "<= 55 characters: the day's most important story, factual, for the episode title",
+  "title_hook": "<= 55 characters: the day's most important story, factual, for the episode title. Any percentage must be the session's daily move unless the period is stated (e.g. 'Week Up 5.6%')",
   "summary": "2-3 sentence episode summary for show notes",
   "segments": {
     "intro": {"narration": "..."},

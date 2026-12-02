@@ -34,6 +34,45 @@ def in_window(settings: Settings, now: datetime) -> bool:
     return start <= now.time() <= end
 
 
+def enabled_destinations(settings: Settings) -> list[str]:
+    s = settings.get_path
+    out = []
+    if s("publishing.youtube.enabled", False):
+        out.append("youtube")
+    if s("publishing.spotify.enabled", False) and s("publishing.spotify.mode", "rss") == "rss":
+        out.append("spotify")
+    return out
+
+
+def episode_complete(ledger, eid: str, settings: Settings) -> bool:
+    """Done = produced cleanly AND published to every enabled destination.
+    A half-published episode (e.g. YouTube failed) is retried by later triggers."""
+    rec = ledger.get(eid)
+    if not rec:
+        return False
+    want = enabled_destinations(settings)
+    if want:
+        return rec.get("status") == "published" and set(want) <= set(rec.get("published_to") or [])
+    return ledger.is_produced(eid)
+
+
+def market_brief_ready(settings: Settings, session: date) -> tuple[bool, str]:
+    """Market Brief builds once a day (~06:00 Madrid). It must have run after the US close
+    of `session`, otherwise its stories/recap would belong to the previous session."""
+    from zoneinfo import ZoneInfo
+
+    from .util import http_get_json, parse_ts
+    try:
+        gen = parse_ts((http_get_json(settings.get_path("sources.data_url"), retries=2) or {}).get("generated_at"))
+    except Exception as e:  # noqa: BLE001
+        return False, f"Market Brief data unreachable ({e})"
+    close = datetime.combine(session, datetime.min.time(), ZoneInfo("America/New_York")).replace(hour=16, minute=30)
+    if gen is None or gen < close:
+        return False, (f"Market Brief data (generated {gen}) predates the {session} US close; "
+                       "it refreshes around 06:00-07:00 Madrid")
+    return True, ""
+
+
 def script_markdown(ep: dict) -> str:
     out = [f"# {ep['episode_id']}", "", f"Generator: {ep['generator']} · {ep['word_count']} words · "
            f"~{ep['estimated_minutes']} min", ""]
@@ -102,11 +141,6 @@ def cmd_run(args) -> int:
             print(f"{today:%A}: not a production day, nothing to do.")
             gh_set(produced="false")
             return 0
-        if not in_window(settings, now_local):
-            print(f"Not due: it is {now_local:%H:%M} in {tz}; production window is "
-                  f"{s('schedule.local_start')}-{s('schedule.local_end')}. Nothing to do.")
-            gh_set(produced="false")
-            return 0
 
     # ---- which market session is this episode about? -------------------------------------
     close_rows, session = None, None
@@ -134,11 +168,18 @@ def cmd_run(args) -> int:
     eid = make_id(settings, episode_date) + (f"-{args.id_suffix}" if args.id_suffix else "")
     ledger = Ledger(ROOT / s("storage.ledger_path", "state/episodes.json"))
     gh_set(episode_id=eid)
-    if ledger.is_produced(eid) and not args.force:
-        print(f"{eid} (latest US session) was already produced ({ledger.get(eid).get('status')}): "
-              "nothing new to cover. Use --force to rebuild.")
+    if episode_complete(ledger, eid, settings) and not args.force:
+        print(f"{eid} (latest US session) is already done ({ledger.get(eid).get('status')}, "
+              f"published to {ledger.get(eid).get('published_to')}): nothing new to cover.")
         gh_set(produced="false")
         return 0
+    # 3. readiness: Market Brief must have refreshed AFTER this session's close
+    if args.scheduled and use_close and session is not None:
+        ready, why = market_brief_ready(settings, session)
+        if not ready:
+            print(f"Waiting: {why}. A later trigger will produce {eid}.")
+            gh_set(produced="false")
+            return 0
 
     out_dir = Path(s("storage.output_dir", "output"))
     if not out_dir.is_absolute():
@@ -276,8 +317,10 @@ def cmd_run(args) -> int:
         allow_public = bool(s("publishing.public", False))
         complete_ep = not args.video_seconds and not args.skip_video
         blocked = None
-        if episode["flags"] and not args.allow_flagged:
-            blocked = "episode is flagged: " + "; ".join(episode["flags"])
+        flags = [f for f in episode["flags"]
+                 if not (args.allow_fallback_voice and f.startswith("FALLBACK VOICE"))]
+        if flags and not args.allow_flagged:
+            blocked = "episode is flagged: " + "; ".join(flags)
         elif not complete_ep:
             blocked = "partial/test render is never published"
         publish_errors = []
@@ -329,6 +372,11 @@ def cmd_run(args) -> int:
             run.report["status"] = "produced_publish_failed"
             gh_set(failed_stage="publish_" + "_".join(publish_errors))
             return 1
+        if blocked and enabled_destinations(settings):
+            run.report["status"] = "held_back"
+            gh_set(failed_stage="held_back")
+            log.warning("episode held back (%s); exit code 3 so the workflow retries", blocked)
+            return 3
         run.report["status"] = "ok"
         return 0
     except StageError as e:
@@ -405,6 +453,8 @@ def main(argv=None) -> int:
     r.add_argument("--video-seconds", type=float, help="render only the first N seconds (test)")
     r.add_argument("--data-dir", help="read data.json/geo.json from a folder instead of the web")
     r.add_argument("--id-suffix", help="append to the episode ID, e.g. v2 (re-issue a corrected episode)")
+    r.add_argument("--allow-fallback-voice", action="store_true",
+                   help="publish even if the backup (Piper) voice had to be used (last-resort attempt)")
     r.add_argument("--allow-flagged", action="store_true", help="allow publishing a flagged episode")
     r.set_defaults(fn=cmd_run)
     sub.add_parser("quota").set_defaults(fn=cmd_quota)

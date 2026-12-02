@@ -2,20 +2,18 @@ name: Daily production
 # Produces one episode per day; see README section 1 and 7.
 
 # WHEN IT RUNS
-# 09:00 Europe/Madrid, Monday-Saturday, just after Market Brief's morning refresh. The main
-# trigger is cron-job.org (exact timing, see README); GitHub's own schedule below is a backup.
-# GitHub cron is UTC-only and Madrid is UTC+1 (winter) / UTC+2 (summer), so both candidate
-# times are listed and the pipeline (--scheduled) only proceeds between 08:55 and 13:00 Madrid:
-#   07:00 UTC = 09:00 summer (runs)          | 08:00 winter (too early -> skips)
-#   08:00 UTC = 10:00 summer (already done)  | 09:00 winter (runs)
-#   09:30 UTC = backup if a run was dropped or failed to start
-# The episode covers the latest completed US session and is never produced twice, so the
-# Monday run skips (Saturday already covered Friday's close), as does the day after a US holiday.
+# Main trigger: cron-job.org at 09:00 Europe/Madrid, Monday-Saturday (exact timing, see README).
+# Backup: GitHub's own schedule fires hourly (GitHub often starts these hours late, so the
+# pipeline does not rely on the clock). A scheduled run produces an episode only when ALL hold:
+#   - it is Mon-Sat in Madrid,
+#   - the latest completed US session has no finished episode yet (published everywhere enabled),
+#   - Market Brief has refreshed after that session's close.
+# Otherwise it exits in seconds. So whichever trigger comes first does the work, and any later
+# trigger rescues a missed or failed day. Monday skips (Saturday covered Friday's close).
+# Each run makes up to 3 attempts (15 and 30 minutes apart); the last may use the backup voice.
 on:
   schedule:
-    - cron: "0 7 * * 1-6"
-    - cron: "0 8 * * 1-6"
-    - cron: "30 9 * * 1-6"
+    - cron: "17 5-21 * * 1-6"
   # Main trigger: cron-job.org at 09:00 Europe/Madrid Mon-Sat with inputs.scheduled=true.
   workflow_dispatch:
     inputs:
@@ -77,7 +75,7 @@ concurrency:
 jobs:
   produce:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 200
     env:
       PYTHONUNBUFFERED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -95,6 +93,7 @@ jobs:
       SPOTIFY_MODE: ${{ vars.SPOTIFY_MODE || 'rss' }}
       PODCAST_OWNER_EMAIL: ${{ vars.PODCAST_OWNER_EMAIL || secrets.PODCAST_OWNER_EMAIL }}
       GITHUB_TOKEN: ${{ github.token }}
+      ALLOW_FALLBACK_VOICE_LAST: ${{ vars.ALLOW_FALLBACK_VOICE_LAST || 'true' }}
       ALLOW_STALE: ${{ (github.event_name == 'workflow_dispatch' && !inputs.scheduled) && format('{0}', inputs.allow_stale) || 'false' }}
     steps:
       # Always the LATEST commit of this branch (not the one that queued the run), so a
@@ -129,7 +128,26 @@ jobs:
           if [ -n "${{ inputs.id_suffix }}" ]; then ARGS="$ARGS --id-suffix ${{ inputs.id_suffix }}"; fi
           if [ "${{ inputs.template }}" = "true" ]; then ARGS="$ARGS --template"; fi
           if [ -n "${{ inputs.video_seconds }}" ]; then ARGS="$ARGS --video-seconds ${{ inputs.video_seconds }}"; fi
-          python -m src.main run $ARGS
+          # Up to 3 attempts. Exit codes: 0 = done/nothing to do, 3 = built but held back by a
+          # quality check, anything else = failure. Transient problems (Gemini busy, quota,
+          # network) usually clear within minutes, so wait and try again.
+          rc=1
+          for attempt in 1 2 3; do
+            EXTRA=""
+            if [ "$attempt" = "3" ] && [ "${ALLOW_FALLBACK_VOICE_LAST:-true}" = "true" ]; then EXTRA="--allow-fallback-voice"; fi
+            set +e
+            python -m src.main run $ARGS $EXTRA
+            rc=$?
+            set -e
+            echo "attempt $attempt finished with exit code $rc"
+            if [ "$rc" = "0" ]; then break; fi
+            if [ "$attempt" != "3" ]; then
+              wait=$(( attempt * 900 ))
+              echo "retrying in $((wait / 60)) minutes"
+              sleep $wait
+            fi
+          done
+          exit $rc
 
       - name: Summary
         if: always()

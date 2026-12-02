@@ -140,16 +140,14 @@ storage:
   ledger_path: "state/episodes.json"
 
 schedule:
-  # 09:00 Madrid, Monday-Saturday, just after Market Brief's morning refresh. The episode
-  # covers the latest completed US session and is identified by that session's date, so a
-  # session is never covered twice (Monday's run finds Friday already done by Saturday's).
-  # The workflow fires at several UTC times; the pipeline only proceeds inside this window
-  # (summer/winter time handled automatically).
+  # Production days (Madrid calendar): Monday=0 ... Saturday=5. Readiness is decided by data, not
+  # the clock: a triggered run produces the latest completed US session if it has no finished
+  # episode yet and Market Brief has refreshed after that session's close; otherwise it exits.
+  # cron-job.org triggers at 09:00 Madrid; GitHub's hourly schedule is the backup.
   timezone: "Europe/Madrid"
-  local_start: "08:55"
-  local_end: "21:00"     # GitHub's backup runs arrive hours late; they retry a held-back day
-  run_days: [0, 1, 2, 3, 4, 5]     # Monday=0 ... Saturday=5
-  # true = only produce when the market traded TODAY (for an after-close schedule)
+  run_days: [0, 1, 2, 3, 4, 5]
+  local_start: "08:55"   # only used by tests/tools; runs are gated by data readiness
+  local_end: "21:00"
   require_session_today: false
 
 quotas:

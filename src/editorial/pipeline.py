@@ -36,38 +36,50 @@ def produce_script(mb: MarketBrief, geo: Geopolitics | None, data_report: DataRe
                     "attempts": []}
 
     episode = None
+    gem = None
     if not force_template:
-        try:
-            if not gemini_key:
-                raise GeminiError("GEMINI_API_KEY is not set")
-            models = pick_text_models(list_models(gemini_key), s("gemini.model") or None, prefer_model)
-            log.info("script model candidates: %s", ", ".join(models[:6]))
-            gem = Gemini(gemini_key, models, float(s("gemini.min_interval_seconds", 12)),
-                         float(s("gemini.timeout_seconds", 180)),
-                         int(s("gemini.max_calls_per_run", 6)), usage)
-            writer = write_with_gemini(gem, context, settings)
-            episode = assemble(writer, mb, geo, ranked, episode_date, settings,
-                               f"gemini:{gem.model}", flags)
-            val = validate_script(episode, context, settings, writer)
-            report["attempts"].append({"generator": episode["generator"], **val.as_dict()})
-            if not val.ok:
-                log.warning("script problems, asking for one repair: %s", val.errors)
-                writer = repair_with_gemini(gem, context, writer, val.errors + val.warnings[:6], settings)
+        errors: list[str] = []
+        # Up to 2 independent Gemini drafts (each with one repair) before the template fallback.
+        for draft_no in (1, 2):
+            try:
+                if not gemini_key:
+                    raise GeminiError("GEMINI_API_KEY is not set")
+                if gem is None:
+                    models = pick_text_models(list_models(gemini_key), s("gemini.model") or None, prefer_model)
+                    log.info("script model candidates: %s", ", ".join(models[:6]))
+                    gem = Gemini(gemini_key, models, float(s("gemini.min_interval_seconds", 12)),
+                                 float(s("gemini.timeout_seconds", 180)),
+                                 int(s("gemini.max_calls_per_run", 6)), usage)
+                writer = write_with_gemini(gem, context, settings)
                 episode = assemble(writer, mb, geo, ranked, episode_date, settings,
                                    f"gemini:{gem.model}", flags)
                 val = validate_script(episode, context, settings, writer)
-                report["attempts"].append({"generator": episode["generator"] + " (repair)",
-                                           **val.as_dict()})
-            if not val.ok:
-                raise GeminiError("script still invalid after repair: " + "; ".join(val.errors))
-            episode["validation"] = val.as_dict()
-            report["text_model"] = gem.model
-        except Exception as e:  # noqa: BLE001 - any AI failure goes through the same policy
-            log.error("Gemini script generation failed: %s", e)
-            report["gemini_error"] = str(e)[:500]
-            episode = None
+                report["attempts"].append({"generator": episode["generator"], "draft": draft_no, **val.as_dict()})
+                if not val.ok:
+                    log.warning("script problems, asking for one repair: %s", val.errors)
+                    writer = repair_with_gemini(gem, context, writer, val.errors + val.warnings[:6], settings)
+                    episode = assemble(writer, mb, geo, ranked, episode_date, settings,
+                                       f"gemini:{gem.model}", flags)
+                    val = validate_script(episode, context, settings, writer)
+                    report["attempts"].append({"generator": episode["generator"] + " (repair)",
+                                               "draft": draft_no, **val.as_dict()})
+                if not val.ok:
+                    raise GeminiError("script still invalid after repair: " + "; ".join(val.errors))
+                episode["validation"] = val.as_dict()
+                report["text_model"] = gem.model
+                break
+            except Exception as e:  # noqa: BLE001 - any AI failure goes through the same policy
+                log.error("Gemini script draft %d failed: %s", draft_no, e)
+                errors.append(f"draft {draft_no}: {str(e)[:300]}")
+                episode = None
+                from ..gemini_client import QuotaExhausted
+                if isinstance(e, QuotaExhausted) or not gemini_key:
+                    break   # no point in a second draft
+        if episode is None:
+            report["gemini_error"] = " | ".join(errors)[:800]
             if s("editorial.on_gemini_failure", "template") != "template":
-                raise StageError("generate_script", f"Gemini unavailable and fallback disabled: {e}") from e
+                raise StageError("generate_script", "Gemini unavailable and fallback disabled: "
+                                 + report["gemini_error"])
 
     if episode is None:
         writer = write_template(mb, geo, ranked, episode_date, settings)

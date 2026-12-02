@@ -205,10 +205,31 @@ Defaults live in `config/settings.yaml` (word targets, voice, style prompt, paci
 schedule window, freshness rules, story-age limits, quotas). Every important value can be overridden by
 an environment variable / repository variable (see `.env.example`). Never put secrets in either file.
 
-## 7. Schedule, daylight saving and market holidays
+## 7. Schedule and reliability
 
-**Main trigger: cron-job.org at 09:00 Europe/Madrid, Monday-Saturday** (GitHub's own scheduler can
-start runs late). Setup:
+**Main trigger:** cron-job.org at **09:00 Europe/Madrid, Monday-Saturday** (setup below).
+**Backup:** GitHub's own schedule fires hourly, Mon-Sat. GitHub often starts these late, so the
+pipeline doesn't rely on the clock. A run produces an episode only when:
+
+1. it's Monday-Saturday in Madrid,
+2. the latest completed US session doesn't have a finished episode yet, meaning one published
+   to every enabled platform (a half-published episode counts as unfinished and is completed later),
+3. Market Brief has refreshed after that session's US close.
+
+Otherwise the run exits in seconds. Whichever trigger comes first does the work, and any later
+one rescues a missed or failed day.
+
+**Inside each run:** up to **3 attempts**, 15 and 30 minutes apart, for transient problems such as
+Gemini being busy, quota limits or network errors. Gemini gets **two independent script drafts**,
+each with one repair, before the no-AI template is considered. On the last attempt the episode may
+be published with the backup Piper voice rather than skipping the day; set the repository variable
+`ALLOW_FALLBACK_VOICE_LAST` to `false` to never do that. A run that still can't publish opens a
+GitHub issue.
+
+Which session each run covers: Tue→Mon, Wed→Tue, Thu→Wed, Fri→Thu, **Sat→Fri**. Monday's run and
+the day after a US holiday find nothing new. Episode IDs and titles use the US **session date**.
+
+cron-job.org setup:
 
 1. GitHub: create a fine-grained token at https://github.com/settings/personal-access-tokens/new →
    *Only select repositories*: this repo → *Repository permissions* → **Actions: Read and write**.
@@ -219,20 +240,6 @@ start runs late). Setup:
      `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`,
      `Content-Type: application/json`; body `{"ref":"claude/eager-ride-5heya6","inputs":{"scheduled":"true"}}`
    * Success = HTTP **204**. Turn on "notify on failure". Renew the token before it expires.
-
-**Backup:** the workflow's own cron at 07:00, 08:00 and 09:30 UTC (Mon-Sat). The code only proceeds
-between **08:55 and 21:00 Madrid** (GitHub's late backup runs can then retry a held-back day) and never produces the same session twice:
-
-| UTC trigger | Winter (CET, UTC+1) | Summer (CEST, UTC+2) |
-|---|---|---|
-| 07:00 | 08:00 → too early, skip | **09:00 → produce** |
-| 08:00 | **09:00 → produce** | 10:00 → already done, skip |
-| 09:30 | 10:30 → backup | 11:30 → backup |
-
-Which session each run covers: Tue→Mon, Wed→Tue, Thu→Wed, Fri→Thu, **Sat→Fri**; **Monday skips**
-(latest close is still Friday's). After a US market holiday, the next run skips too. The episode ID and
-title use the US **session date**, e.g. `market-brief-daily-2026-11-13`. Production takes 15-20
-minutes, so episodes are out around 09:20 Madrid.
 
 ## 8. Running locally
 

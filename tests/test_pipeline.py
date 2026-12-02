@@ -52,7 +52,7 @@ def test_flagged_or_partial_episode_is_never_uploaded(env, monkeypatch):
     monkeypatch.setenv("PUBLISH_YOUTUBE", "true")
     called = []
     monkeypatch.setattr("src.publishing.youtube.publish", lambda *a, **k: called.append(1))
-    assert run("--force") == 0          # template script => flagged; and only 2 s rendered
+    assert run("--force") == 3          # template script => flagged (held back -> retry exit code)
     rep = json.loads((env / "out" / "market-brief-daily-2026-11-15" / "run_report.json").read_text())
     assert rep["youtube"]["status"] == "skipped" and not called
 
@@ -68,15 +68,23 @@ def test_failure_reports_the_stage(env, monkeypatch):
     assert ledger["episodes"]["market-brief-daily-2026-11-15"]["status"] == "failed"
 
 
-def test_schedule_window_madrid(settings):
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-    md, utc = ZoneInfo("Europe/Madrid"), ZoneInfo("UTC")
-    # winter (CET, UTC+1): 07:00 UTC = 08:00 Madrid too early; 08:00 UTC = 09:00 due
-    assert not m.in_window(settings, datetime(2026, 12, 1, 7, 0, tzinfo=utc).astimezone(md))
-    assert m.in_window(settings, datetime(2026, 12, 1, 8, 0, tzinfo=utc).astimezone(md))
-    # summer (CEST, UTC+2): 07:00 UTC = 09:00 Madrid due
-    assert m.in_window(settings, datetime(2026, 7, 1, 7, 0, tzinfo=utc).astimezone(md))
+def test_episode_complete_requires_every_destination(settings, tmp_path):
+    from src.state import Ledger
+    settings.set_path("publishing.youtube.enabled", True)
+    settings.set_path("publishing.spotify.enabled", True)
+    led = Ledger(tmp_path / "l.json")
+    led.update("e", status="published", published_to=["spotify"])
+    assert not m.episode_complete(led, "e", settings)          # YouTube still missing -> retry
+    led.update("e", published_to=["spotify", "youtube"])
+    assert m.episode_complete(led, "e", settings)
+    assert not m.episode_complete(led, "other", settings)
+
+
+def test_market_brief_readiness(settings, monkeypatch):
+    from datetime import date
+    monkeypatch.setattr("src.util.http_get_json", lambda *a, **k: {"generated_at": "2026-12-01T05:01:10Z"})
+    assert m.market_brief_ready(settings, date(2026, 11, 30))[0]        # built after Mon close
+    assert not m.market_brief_ready(settings, date(2026, 12, 1))[0]     # Tue close not covered yet
 
 
 def test_scheduled_run_skips_sunday(env, monkeypatch):
@@ -122,3 +130,13 @@ def test_quota_estimate(settings):
     e = estimate(settings)
     assert e["per_month_30d"]["videos"] == 30 and 250 <= e["per_month_30d"]["narration_minutes"] <= 330
     assert any(v.startswith("OK") for v in e["verdict"])
+
+
+def test_held_back_episode_exits_3_and_fallback_voice_allowed_last(env, monkeypatch):
+    monkeypatch.setenv("PUBLISH_YOUTUBE", "true")
+    called = []
+    monkeypatch.setattr("src.publishing.youtube.publish",
+                        lambda *a, **k: called.append(1) or {"status": "uploaded", "video_id": "x"})
+    # the template script makes the episode flagged; a full (not partial) render is needed to publish
+    rc = m.main(["run", "--date", "2026-11-15", "--data-dir", str(FIX), "--force", "--template"])
+    assert rc == 3 and not called
