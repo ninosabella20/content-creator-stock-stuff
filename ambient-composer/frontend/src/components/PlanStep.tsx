@@ -159,6 +159,7 @@ export function PlanStep({ project, setProject, refresh, go }: StepProps) {
                 pid={project.id}
                 planId={plan.id + (plan.edited ? "e" : "") + plan.total_duration}
                 dirty={dirty}
+                remix={plan.settings.mode !== "ambient"}
                 selected={selected === b.id}
                 onSelect={() => setSelected(b.id)}
                 trackName={trackName}
@@ -264,6 +265,7 @@ function PlanOverview({ plan, draft, dirty, trackIndex, selected, onSelect }: {
 
 function BlockRow(props: {
   b: Block; i: number; n: number; pid: string; planId: string; dirty: boolean; selected: boolean; onSelect: () => void;
+  remix: boolean;
   trackName: (t: string) => string; trackIndex: (t: string) => number;
   sections: (Section & { trackName: string; trackIndex: number })[];
   themeName: (id?: string | null) => string | undefined;
@@ -362,9 +364,9 @@ function BlockRow(props: {
               }}
             >
               <option value="original">Original</option>
-              <option value="variation">Varied reprise</option>
-              <option value="texture">Ambient texture</option>
-              {sec?.loop?.usable && <option value="extended">Extended</option>}
+              <option value="variation">{props.remix ? "Reprise (filter build)" : "Varied reprise"}</option>
+              {!props.remix && <option value="texture">Ambient texture</option>}
+              {sec?.loop?.usable && <option value="extended">{props.remix ? "Loop" : "Extended"}</option>}
             </select>
             <select
               className="select small"

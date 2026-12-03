@@ -190,6 +190,31 @@ def paulstretch(x: np.ndarray, stretch: float, out_len: int | None = None,
     return (out * (rin / rout)).astype(np.float32)
 
 
+_STRETCH_FILTER: str | None = None
+
+
+def time_stretch(x: np.ndarray, rate: float) -> np.ndarray:
+    """Pitch-preserving tempo change (rate > 1 = faster). Uses FFmpeg's rubberband
+    filter when available (best quality), otherwise atempo. Used for small (<= 6 %)
+    beat-matching nudges only."""
+    import subprocess
+    global _STRETCH_FILTER
+    if _STRETCH_FILTER is None:
+        p = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True)
+        _STRETCH_FILTER = "rubberband" if " rubberband " in p.stdout else "atempo"
+    af = f"rubberband=tempo={rate:.6f}:transients=crisp:pitchq=quality" if _STRETCH_FILTER == "rubberband" \
+        else f"atempo={rate:.6f}"
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2",
+                        "-i", "pipe:0", "-af", af, "-f", "f32le", "-ac", "2", "pipe:1"],
+                       input=np.ascontiguousarray(x, dtype="<f4").tobytes(), capture_output=True)
+    if p.returncode != 0:
+        if _STRETCH_FILTER == "rubberband":
+            _STRETCH_FILTER = "atempo"
+            return time_stretch(x, rate)
+        raise RuntimeError(p.stderr.decode(errors="replace")[:300])
+    return np.frombuffer(p.stdout, dtype="<f4").reshape(-1, 2).copy()
+
+
 def harmonic_part(x: np.ndarray) -> np.ndarray:
     """Harmonic component (median-filter HPSS) — removes drum hits before stretching."""
     import librosa

@@ -163,6 +163,41 @@ class Renderer:
             x = np.concatenate([x, np.zeros((need_post, 2), np.float32)])
         return x
 
+    def _skip_quiet_edges(self, i: int, b: dict) -> dict:
+        """Remix: a chopped phrase that starts in a song's quiet fade-in (or ends in its
+        fade-out) would leave a dip between songs. Slide its window past near-silent
+        edges, keeping its length. Only for phrases cut on both sides (no continuations,
+        not the opening or the ending)."""
+        if self.plan.get("settings", {}).get("mode") != "remix" or b["kind"] not in ("original", "variation"):
+            return b
+        if i == 0 or i == len(self.blocks) - 1 or b.get("ending"):
+            return b
+        if b["transition_in"]["technique"] == "continuous" or \
+                self.blocks[i + 1]["transition_in"]["technique"] == "continuous":
+            return b
+        x = self.read(b["track_id"], b["src_start"], b["src_end"])
+        h = int(0.1 * SR)
+        n = len(x) // h
+        if n < 20:
+            return b
+        e = 10 * np.log10((x[: n * h] ** 2).reshape(n, h, 2).mean(axis=(1, 2)) + 1e-12)
+        loud = np.where(e > np.percentile(e, 90) - 18)[0]
+        if not len(loud):
+            return b
+        q_in, q_out = loud[0] * 0.1, (n - 1 - loud[-1]) * 0.1
+        q_in, q_out = min(q_in, 8.0), min(q_out, 8.0)
+        shift = (q_in if q_in > 0.4 else 0.0) - (q_out if q_out > 0.4 else 0.0)
+        if abs(shift) < 0.4:
+            return b
+        total = len(self.src(b["track_id"])) / SR
+        shift = float(np.clip(shift, -b["src_start"], total - b["src_end"]))
+        if abs(shift) < 0.4:
+            return b
+        nb = dict(b)
+        nb["src_start"], nb["src_end"] = b["src_start"] + shift, b["src_end"] + shift
+        self.events.append({"block": b["id"], "event": "skipped_quiet_edge", "shift_s": round(shift, 2)})
+        return nb
+
     @staticmethod
     def _loudest(x: np.ndarray, win: float = 2.5) -> np.ndarray:
         w = int(win * SR)
@@ -199,6 +234,17 @@ class Renderer:
 
     def _process(self, b: dict, x: np.ndarray) -> np.ndarray:
         p = b.get("processing", {})
+        sw = p.get("sweep")
+        if sw and len(x) > SR:
+            # filter that gradually opens (remix build / muffled-then-open reprise)
+            k = int(min(len(x), sw["seconds"] * SR))
+            f = dsp.highpass(x[:k], sw["from_hz"], 2) if sw["type"] == "highpass" else dsp.lowpass(x[:k], sw["from_hz"], 2)
+            # keep the filtered part close in level (an effect, not a drop-out)
+            rx, rf = np.sqrt((x[:k] ** 2).mean()) + 1e-9, np.sqrt((f ** 2).mean()) + 1e-9
+            f = f * float(np.clip(0.75 * rx / rf, 1.0, 3.0))
+            m = (np.linspace(0, 1, k, dtype=np.float32) ** 2)[:, None]
+            x = x.copy()
+            x[:k] = f * (1 - m) + x[:k] * m
         if p.get("bed_db") is not None and len(x) > SR * 4:
             seed_src = x[: int(min(len(x), 4 * SR))]
             bed = dsp.paulstretch(seed_src, len(x) / len(seed_src), out_len=len(x), seed=9)
@@ -234,6 +280,9 @@ class Renderer:
             length = int(round((lin / 2 + min(pre, lin / 2)) * SR))
             if tin.get("technique") == "reverb_tail":
                 start, length = start + length // 4, length - length // 4  # enter under the tail
+            if tin.get("technique") == "echo_out":  # drop in right on the junction
+                jx = int(round(pre * SR))
+                start, length = max(0, jx - int(0.03 * SR)), int(0.03 * SR)
             if tin.get("technique") == "filtered_blend" and length > 0:
                 seg = x[start:start + length]
                 m = np.linspace(0, 1, len(seg), dtype=np.float32)[:, None]
@@ -251,6 +300,29 @@ class Renderer:
         j = n - int(round(post * SR))  # junction sample
         start = j - int(round(lout / 2 * SR))
         length = int(round((lout / 2 + post) * SR))
+        if tech == "echo_out":
+            tp = self.tempo.get(b["track_id"], {})
+            beat = 60.0 / (tp["bpm"] * b.get("rate", 1.0)) if tp.get("pulsed") and tp.get("bpm") else 0.5
+            while beat < 0.3:
+                beat *= 2
+            bn = int(beat * SR)
+            chunk = x[max(0, j - bn):j].copy()
+            fl = int(min(0.12, beat / 3) * SR)
+            dsp.apply_fade(x, j - fl, fl, "out")
+            k, g, pos = 1, 0.55, j
+            while len(chunk) and pos < n and k <= 6:
+                rep = dsp.lowpass(chunk, max(900.0, 6000.0 / k), 1) * g
+                e = min(len(rep), n - pos)
+                rep = rep[:e].copy()
+                if k % 2:
+                    rep[:, 1] *= 0.6
+                else:
+                    rep[:, 0] *= 0.6
+                x[pos:pos + e] += rep
+                pos += bn
+                g *= 0.6
+                k += 1
+            return
         if tech == "reverb_tail":
             dry_len = int(min(2.0, lout / 2) * SR)
             src = x[max(0, j - int(3 * SR)):j]
@@ -278,14 +350,31 @@ class Renderer:
         want_post = 0.0 if i == len(self.blocks) - 1 else lout / 2
         if i + 1 < len(self.blocks) and self.blocks[i + 1]["transition_in"]["technique"] == "continuous":
             want_post = 0.0
-        x, pre, post = self._raw(b, want_pre, want_post)
+        b = self._skip_quiet_edges(i, b)
+        rate = float(b.get("rate", 1.0) or 1.0)
+        if abs(rate - 1) > 1e-4 and b["kind"] in ("original", "variation", "extended"):
+            # remix tempo match: read the source with extra context, stretch, cut exactly
+            ctx = 0.5
+            x, pre_s, post_s = self._raw(b, want_pre * rate + ctx, want_post * rate + ctx)
+            y = dsp.time_stretch(x, rate)
+            pre_full, post_full = pre_s / rate, post_s / rate
+            pre, post = min(want_pre, pre_full), min(want_post, post_full)
+            a = int(round((pre_full - pre) * SR))
+            n_core = int(round(b["duration"] * SR))
+            n = int(round(pre * SR)) + n_core + int(round(post * SR))
+            x = y[a:a + n]
+            if len(x) < n:
+                x = np.concatenate([x, np.zeros((n - len(x), 2), np.float32)])
+        else:
+            x, pre, post = self._raw(b, want_pre, want_post)
         x = self._process(b, x)
         # gain staging on the nominal part
         a0, a1 = int(pre * SR), len(x) - int(post * SR)
         core = x[a0:a1] if a1 - a0 > SR else x
         meas = dsp.loudness(core)
         e = 0.5 * float(b.get("energy", 0.4)) + 0.5 * float(b.get("target_energy", 0.4))
-        target = -21.0 + 9.0 * (e - 0.4)
+        remix = self.plan.get("settings", {}).get("mode") == "remix"
+        target = (-19.0 + 6.0 * (e - 0.4)) if remix else (-21.0 + 9.0 * (e - 0.4))
         prev_level = getattr(self, "_prev_level", None)
         if prev_level is not None and b["transition_in"]["technique"] not in ("continuous",):
             # no adjacent blocks more than 4 LU apart: changes of level happen gradually

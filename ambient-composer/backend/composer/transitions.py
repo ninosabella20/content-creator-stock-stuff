@@ -20,6 +20,7 @@ TECHNIQUES = {
                       "incoming opens up from a high-pass, so the two occupy different registers.",
     "atmospheric_bridge": "Incompatible passages: a harmonic bridge (time-stretched tail of the "
                           "outgoing passage morphing into the opening colour of the next) is inserted.",
+    "echo_out": "Echo out: the last beat repeats and fades while the next song drops in on the beat.",
     "fade_in": "Fade in from silence.",
     "fade_out": "Final fade to silence.",
 }
@@ -47,6 +48,9 @@ def choose(prev: dict, nxt: dict, pair: dict | None, settings: dict, tempo_prev:
         return {"technique": tech, "duration": round(length, 2), "score": round(score, 3),
                 "reason": reason, "notes": notes, "description": TECHNIQUES[tech],
                 "category": "dsp"}
+
+    if settings.get("mode", "remix") == "remix":
+        return _choose_remix(prev, nxt, pair, settings, tempo_prev, out, score, notes, style)
 
     # 1. contiguous audio in the same recording
     if (prev.get("section_id") and nxt.get("section_id") and pair and pair.get("continuation")
@@ -107,3 +111,30 @@ def choose(prev: dict, nxt: dict, pair: dict | None, settings: dict, tempo_prev:
     if style == "blend":
         return out("filtered_blend", length * lenf, "compatible passages, register-separated blend")
     return out("equal_power_crossfade", length * lenf, "compatible passages")
+
+
+def _choose_remix(prev, nxt, pair, settings, tempo_prev, out, score, notes, style):
+    """DJ-style handovers between real song phrases: short, on the beat, never drones."""
+    lenf = {"smooth": 1.0, "atmospheric": 1.3, "blend": 1.2}.get(style, 1.0)
+    if (pair and pair.get("continuation") and prev["kind"] in ("original", "extended")
+            and nxt["kind"] == "original" and abs(prev.get("src_end", -1) - nxt.get("src_start", -2)) < 0.05):
+        return out("continuous", 0.0, "next phrase of the same song")
+    clash = bool(pair and pair.get("melody_clash"))
+    step_db = pair.get("loudness_step_db", 0) if pair else 0
+    if pair and pair.get("beat_sync") and score >= 0.5 and tempo_prev and tempo_prev.get("bpm"):
+        bar = 4 * 60.0 / tempo_prev["bpm"]
+        bars = 2 if clash else (8 if score >= 0.75 else 4)
+        while bars > 1 and bars * bar > 16:
+            bars //= 2
+        if style == "blend":
+            return out("filtered_blend", bars * bar, f"beat-matched, {bars}-bar filter blend")
+        return out("beat_aligned_crossfade", bars * bar, f"beat-matched mix over {bars} bars")
+    if abs(step_db) > 8 or abs(pair.get("energy_step", 0) if pair else 0) > 0.3:
+        return out("filtered_blend", 6 * lenf, "big change in level/energy: filter blend")
+    if score >= 0.6:
+        if clash:
+            return out("phrase_handoff", 1.5 * lenf, "melodies on both sides: quick handoff at the phrase")
+        return out("equal_power_crossfade", (3 + 3 * (score - 0.6) / 0.4) * lenf, "compatible phrases")
+    if score >= 0.45 or style == "blend":
+        return out("filtered_blend", 5 * lenf, "filter sweep between songs that differ")
+    return out("echo_out", 4.0 * lenf, "songs clash: echo out, next one drops in")

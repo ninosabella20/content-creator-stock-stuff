@@ -10,6 +10,13 @@ upload ─► decode (FFmpeg) ─► analysis (librosa) ─► compatibility ─
       ─► render (DSP) ─► master (−16 LUFS, −1.2 dBTP) ─► WAV 24-bit + MP3 320 kbps ─► player
 ```
 
+**Two styles.** **Remix** (default): the real songs at normal speed, chopped into 8–45 s
+phrases and recombined like a DJ set – beat-matched crossfades over whole bars (the incoming song's
+tempo nudged by at most ±6 % so beats line up), quick phrase handoffs, filter builds, loops,
+echo-outs where songs clash, and remixed reprises (filter sweeps); no time-stretched textures, only
+an optional faint layer (−24 dB) in breakdowns. **Ambient**: longer passages joined by
+time-stretched atmospheric textures and bridges (now defaulting to the subtle intensity).
+
 It runs entirely locally, with no paid API. AI services are optional plug-ins (see
 [AI providers](#ai-providers-research-and-integration)).
 

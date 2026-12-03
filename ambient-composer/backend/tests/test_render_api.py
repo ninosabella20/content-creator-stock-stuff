@@ -7,9 +7,13 @@ import soundfile as sf
 from composer import planner, render
 
 
-def test_render_master_and_qa(analysed, tmp_path):
+import pytest
+
+
+@pytest.mark.parametrize("mode", ["remix", "ambient"])
+def test_render_master_and_qa(analysed, tmp_path, mode):
     analyses, info, caches = analysed
-    plan = planner.Planner(analyses, info, {"duration_min": 15}).build()
+    plan = planner.Planner(analyses, info, {"duration_min": 15, "mode": mode}).build()
     r = render.Renderer(caches, plan, analyses)
     r.render(tmp_path / "pre.wav")
     mi = render.master(tmp_path / "pre.wav", tmp_path / "c.wav", tmp_path / "c.mp3")

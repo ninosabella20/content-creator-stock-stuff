@@ -161,6 +161,7 @@ export interface Act {
 }
 
 export interface Settings {
+  mode: "remix" | "ambient";
   duration_min: number;
   intensity: "subtle" | "moderate" | "strong";
   melodic_preservation: "low" | "medium" | "high";

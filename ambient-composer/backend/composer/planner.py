@@ -31,8 +31,9 @@ from .analysis import fmt_time
 from .compat import Compat
 
 DEFAULT_SETTINGS = {
+    "mode": "remix",                    # remix (real songs, chopped & blended) | ambient (stretched textures)
     "duration_min": 60,
-    "intensity": "moderate",            # subtle | moderate | strong
+    "intensity": "subtle",              # ambient mode: subtle | moderate | strong
     "melodic_preservation": "high",     # low | medium | high
     "variation": "medium",              # low | medium | high
     "transition_style": "smooth",       # smooth | atmospheric | blend
@@ -92,6 +93,13 @@ INTENSITY = {
 PRESERVE = {"low": 1.25, "medium": 1.0, "high": 0.8}
 VARIATION = {"low": 0.6, "medium": 1.0, "high": 1.5}
 VARIATION_TREATMENTS = ["distant", "intimate", "veiled"]
+REMIX_TREATMENTS = ["sweep", "muffled", "sweep", "muffled"]
+# Remix mode: same arc, DJ-set naming; no "avoid themes" act (the breakdown keeps hooks)
+REMIX_ACT_NAMES = {"establish": "Intro", "introduce": "Build-up", "themes": "Main section", "develop": "First peak",
+                   "ambient": "Breakdown", "variations": "Remix section", "ascent": "Second build",
+                   "nocturne": "Second breakdown", "return": "Final peak", "resolution": "Outro",
+                   "return_resolve": "Final peak & outro"}
+MAX_TEMPO_NUDGE = 0.06  # remix: tempo-match the next song by at most +-6 %
 
 
 def merge_settings(s: dict | None) -> dict:
@@ -102,6 +110,10 @@ def merge_settings(s: dict | None) -> dict:
         elif k in out:
             out[k] = v
     out["duration_min"] = float(out["duration_min"])
+    if out["mode"] not in ("remix", "ambient"):
+        out["mode"] = "remix"
+    if out["mode"] == "remix":
+        out["use_ai_extension"] = False  # AI extension only replaces ambient textures
     return out
 
 
@@ -146,10 +158,21 @@ class Planner:
         self.compat = Compat(analyses, project_info)
         self.track_order = [t for t in (track_order or [a["track_id"] for a in analyses]) if t not in excl]
         self.sections = {s["id"]: s for a in self.analyses for s in a["sections"] if s["duration"] >= 6}
-        self.passages = self._build_passages()
+        self.remix = self.settings["mode"] == "remix"
+        # remix: short phrases, chopped and recombined; ambient: long passages
+        self.passages = self._build_passages(48.0 if self.remix else 110.0)
+        self.long_passages = self._build_passages(150.0) if self.remix else self.passages
         self.tempo = {a["track_id"]: a["tempo"] for a in analyses}
         self.D = self.settings["duration_min"] * 60
         self.acts = arc_for(self.settings["duration_min"])
+        if self.remix:
+            for a in self.acts:
+                a["name"] = REMIX_ACT_NAMES.get(a["kind"], a["name"])
+                a["texture"] = 0.0
+                if a["theme"] == "avoid":
+                    a["theme"] = "develop"
+                if a["kind"] in ("ambient", "nocturne"):
+                    a["roles"] = ["atmospheric", "theme", "intro", "development"]
         self.I = INTENSITY[self.settings["intensity"]]
         self.rng = np.random.default_rng(int(self.settings.get("seed", 1)))
         self.main_theme = self.themes[0]["id"] if self.themes else None
@@ -209,7 +232,7 @@ class Planner:
 
     # ------------------------------------------------------------- blocks
     def _block(self, kind: str, pid: str, duration: float | None = None, **kw) -> dict:
-        P = self.passages.get(pid)
+        P = self.passages.get(pid) or self.long_passages.get(pid)
         if P is None:  # plain section id (user edit or single section)
             sec = self.sections[pid]
             P = self._passage([sec])
@@ -244,12 +267,17 @@ class Planner:
             if kind == "texture":
                 b["theme_id"] = None  # a stretched texture no longer states the melody
         b.update({k: v for k, v in kw.items() if k not in ("treatment",)})
+        b["base_duration"] = b["duration"]  # length at original speed (remix may nudge tempo)
+        b["rate"] = 1.0
         return b
 
-    def _candidates(self, st: dict, t: float, act: dict, max_d: float) -> list[dict]:
+    def _candidates(self, st: dict, t: float, act: dict, max_d: float, relax: bool = False) -> list[dict]:
         out = []
         tex_lo, tex_hi = self.I["deep_len"] if act["kind"] in ("ambient", "nocturne") else self.I["tex_len"]
-        hard = max(180.0, self.D * 0.08)  # an unvaried original never returns sooner than this
+        # an unvaried original never returns sooner than this (remixes reuse hooks more freely)
+        hard = max(120.0, self.D * 0.04) if self.remix else max(180.0, self.D * 0.08)
+        if relax:  # very little material: allow sooner returns (as varied reprises)
+            hard = 30.0
 
         def recent(sids):
             return any(t - st["last"].get(x, -1e9) < hard for x in sids)
@@ -258,7 +286,7 @@ class Planner:
                 continue
             uses = max(st["uses"].get(x, 0) for x in P["sids"])
             if uses and recent(P["sids"]):
-                out.append(("variation", pid, None)) if t - max(st["last"].get(x, -1e9) for x in P["sids"]) > 120 else None
+                out.append(("variation", pid, None)) if t - max(st["last"].get(x, -1e9) for x in P["sids"]) > min(120.0, hard) else None
                 continue
             if uses == 0:
                 out.append(("original", pid, None))
@@ -271,6 +299,8 @@ class Planner:
             if lp and lp.get("usable") and s["duration"] >= 16 and s["duration"] + lp["gain_s"] <= max_d \
                     and not recent([sid]):
                 out.append(("extended", sid, None))
+            if self.remix:
+                continue  # remix mode never time-stretches: everything stays recognisable
             if self.settings["effects"].get("textures", True) or act["kind"] in ("ambient", "nocturne"):
                 if s["percussive_ratio"] < 0.45 and max_d >= 30:
                     d = float(self.rng.uniform(tex_lo, tex_hi))
@@ -297,7 +327,8 @@ class Planner:
             tr = pair["score"]
             if pair.get("continuation") and prev["kind"] in ("original", "extended") and kind == "original":
                 run = st["run"]
-                cap = {"low": 3, "medium": 2, "high": 1}[self.settings["variation"]]
+                cap = ({"low": 2, "medium": 1, "high": 1} if self.remix
+                       else {"low": 3, "medium": 2, "high": 1})[self.settings["variation"]]
                 tr = 1.0 if run < cap else 0.55
             if prev["kind"] in ("texture", "bridge") or kind == "texture":
                 tr = 0.55 + 0.45 * tr
@@ -348,7 +379,7 @@ class Planner:
                 tp -= 0.3
         why["theme"] = round(tp, 3)
         # repetition
-        vf = VARIATION[self.settings["variation"]]
+        vf = VARIATION[self.settings["variation"]] * (0.7 if self.remix else 1.0)
         sids = P["sids"] if kind not in ("texture", "extended") else [sid]
         uses = max(st["uses"].get(x, 0) for x in sids)
         rep = 0.0
@@ -379,7 +410,11 @@ class Planner:
         tex_target = np.clip(act["texture"] * self.I["tex_mult"] * PRESERVE[self.settings["melodic_preservation"]], 0.05, 0.9)
         act_time = st["act_time"].get(act["kind"], 0.0)
         tex_share = st["act_tex"].get(act["kind"], 0.0) / act_time if act_time > 0 else 0.0
-        if kind == "texture":
+        if self.remix:
+            mix = 0.0
+            if kind == "extended":
+                mix += 0.1  # loops are remix vocabulary
+        elif kind == "texture":
             mix = 0.35 * (tex_target - tex_share) / max(tex_target, 0.1)
         else:
             mix = 0.25 * (tex_share - tex_target) / max(tex_target, 0.1) * 0.5
@@ -420,6 +455,8 @@ class Planner:
     def _pick(self, st, prev, t, max_d, exclude_kinds=(), only=None):
         act = act_at(self.acts, t)
         cands = self._candidates(st, t, act, max_d)
+        if not [c for c in cands if c[0] not in exclude_kinds]:
+            cands = self._candidates(st, t, act, max_d, relax=True)
         if only:
             cands = [c for c in cands if only(c)]
         cands = [c for c in cands if c[0] not in exclude_kinds]
@@ -452,7 +489,8 @@ class Planner:
         if kind == "variation":
             P = self.passages.get(sid)
             n = max(st["uses"].get(x, 0) for x in (P["sids"] if P else [sid]))
-            return self._block(kind, sid, treatment=VARIATION_TREATMENTS[(n - 1) % len(VARIATION_TREATMENTS)])
+            tr = REMIX_TREATMENTS if self.remix else VARIATION_TREATMENTS
+            return self._block(kind, sid, treatment=tr[(n - 1) % len(tr)])
         return self._block(kind, sid, d)
 
     # -------------------------------------------------------------- build
@@ -480,6 +518,8 @@ class Planner:
             blocks.append(b)
             t += b["duration"]
             prev = b
+        if self.remix:
+            return self._finish_remix(st, blocks, t, prev)
         # ---- ending: keep filling until a natural ending passage + short coda fit
         def ending_choice(R):
             cands = [pid for pid, P in self.passages.items()
@@ -538,6 +578,89 @@ class Planner:
             plan = self.fit_duration(plan["blocks"], D)
         return plan
 
+    # ------------------------------------------------------- remix ending
+    def _finish_remix(self, st, blocks, t, prev) -> dict:
+        """Fill with phrases, then end on a real ending passage trimmed to land exactly
+        on the requested length (no stretched coda)."""
+        D = self.D
+        longest = max((P["duration"] for P in self.long_passages.values()), default=60.0)
+        reserve = min(90.0, longest * 0.9)
+        guard = 0
+        while D - t > reserve and guard < 200:
+            guard += 1
+            pick = self._pick(st, prev, t, max_d=D - t - 15)
+            if not pick:
+                break
+            b, why, sc = pick
+            b["why"], b["score"] = why, round(sc, 3)
+            self._apply(st, b, t)
+            blocks.append(b)
+            t += b["duration"]
+            prev = b
+        R = D - t
+        cands = [pid for pid, P in self.long_passages.items() if P["duration"] >= R]
+        if not cands:
+            cands = [max(self.long_passages, key=lambda k: self.long_passages[k]["duration"])]
+
+        def end_score(pid):
+            P = self.long_passages[pid]
+            sc = self.compat.pair(prev["last_section_id"], P["sids"][0])["score"] if prev else 0.7
+            used = max(st["uses"].get(x, 0) for x in P["sids"])
+            return (sc + (0.6 if P["role"] == "ending" or P["ends_decaying"] else 0)
+                    + (0.3 if P["theme_id"] == self.main_theme else 0) - 0.2 * used)
+        pid = max(cands, key=end_score)
+        used = max(st["uses"].get(x, 0) for x in self.long_passages[pid]["sids"])
+        end = self._block("original" if used == 0 else "variation", pid, treatment="muffled")
+        if end["duration"] > R:  # keep the natural ending, start later in the passage
+            end["src_start"] = round(end["src_end"] - R, 3)
+            end["duration"] = end["base_duration"] = round(R, 3)
+        end["ending"] = True
+        end["why"] = {"ending": "the music's own ending, trimmed to fit"}
+        blocks.append(end)
+        plan = self.finalize(blocks)
+        if abs(plan["total_duration"] - D) > 1e-3:
+            plan = self.fit_duration(plan["blocks"], D)
+        return plan
+
+    def _apply_rates(self, out: list[dict]) -> None:
+        """Remix: nudge each new song's tempo (max +-6 %) to the one playing, so beats
+        line up through the crossfade; continuations keep the same speed."""
+        bpm_now = None
+        for i, b in enumerate(out):
+            tp = self.tempo.get(b["track_id"], {})
+            tech = b.get("transition_in", {}).get("technique")
+            rate = 1.0
+            if i and tech == "continuous":
+                rate = out[i - 1].get("rate", 1.0)
+            elif i and b.get("_sync_rate"):
+                rate = b["_sync_rate"]
+            b["rate"] = round(float(rate), 4)
+            base = b.get("base_duration", b["duration"])
+            b["duration"] = round(base / rate, 3)
+            if tp.get("pulsed") and tp.get("bpm"):
+                bpm_now = tp["bpm"] * rate
+            b.pop("_sync_rate", None)
+        return bpm_now
+
+    def _sync_pair(self, prev: dict, b: dict, pair: dict | None) -> dict | None:
+        """Remix: if both songs have a clear beat and their tempi are within 6 % (or an
+        octave of it), report them as beat-synchronisable at the matched rate."""
+        if not (self.remix and pair):
+            return pair
+        ta, tb = self.tempo.get(prev["track_id"], {}), self.tempo.get(b["track_id"], {})
+        if not (ta.get("pulsed") and tb.get("pulsed") and ta.get("bpm") and tb.get("bpm")):
+            return pair
+        if pair.get("continuation"):
+            return pair
+        a_bpm = ta["bpm"] * prev.get("rate", 1.0)
+        r = min((a_bpm / (tb["bpm"] * m) for m in (0.5, 1, 2)), key=lambda x: abs(math.log(x)))
+        if abs(r - 1) <= MAX_TEMPO_NUDGE:
+            b["_sync_rate"] = r
+            return {**pair, "beat_sync": True, "tempo_ratio": 1.0,
+                    "notes": [f"tempo matched ({tb['bpm']:.0f} → {a_bpm:.0f} BPM, {(r - 1) * 100:+.1f} %)"]
+                    + list(pair.get("notes", []))[:2]}
+        return pair
+
     # ---------------------------------------------------------- finalize
     def finalize(self, blocks: list[dict], insert_bridges: bool = True) -> dict:
         """Compute transitions (inserting bridges), processing, timeline, summary."""
@@ -556,8 +679,9 @@ class Planner:
             pair = None
             if prev.get("section_id") and b.get("section_id") and prev["kind"] != "bridge":
                 pair = self.compat.pair(prev.get("last_section_id") or prev["section_id"], b["section_id"])
+            pair = self._sync_pair(prev, b, pair)
             tr = transitions.choose(prev, b, pair, self.settings, self.tempo.get(prev["track_id"]))
-            if tr["technique"] == "atmospheric_bridge" and insert_bridges:
+            if tr["technique"] == "atmospheric_bridge" and insert_bridges and not self.remix:
                 blen = 26.0 if self.settings["transition_style"] != "atmospheric" else 34.0
                 br = {"id": uuid.uuid4().hex[:10], "kind": "bridge", "track_id": prev["track_id"],
                       "section_id": prev["section_id"], "to_section_id": b["section_id"],
@@ -573,9 +697,12 @@ class Planner:
             else:
                 b["transition_in"] = tr
             out.append(b)
+        if self.remix:
+            self._apply_rates(out)
         last = out[-1]
-        last["transition_out"] = {"technique": "fade_out",
-                                  "duration": round(min(last["duration"] * 0.85, max(20.0, 0.12 * self.D / 6)), 2),
+        fade = (min(last["duration"] * 0.5, 8.0 if last.get("ends_decaying") or self._ends_naturally(last) else 14.0)
+                if self.remix else min(last["duration"] * 0.85, max(20.0, 0.12 * self.D / 6)))
+        last["transition_out"] = {"technique": "fade_out", "duration": round(fade, 2),
                                   "description": transitions.TECHNIQUES["fade_out"]}
         t = 0.0
         for b in out:
@@ -590,7 +717,13 @@ class Planner:
                           "end": round(a["end"], 2), "energy": a["e"]} for a in self.acts],
                 "settings": self.settings, "summary": self.summary(out, t)}
 
+    def _ends_naturally(self, b: dict) -> bool:
+        s = self.sections.get(b.get("last_section_id") or b["section_id"]) or {}
+        return bool(s.get("ends_decaying"))
+
     def fit_duration(self, blocks: list[dict], target: float) -> dict:
+        if self.remix:
+            return self._fit_remix(blocks, target)
         plan = self.finalize(blocks)
         diff = target - plan["total_duration"]
         flex = [b for b in plan["blocks"] if b["kind"] == "texture"]
@@ -609,6 +742,34 @@ class Planner:
                 plan = self.finalize(plan["blocks"], insert_bridges=False)
         return plan
 
+    def _fit_remix(self, blocks: list[dict], target: float) -> dict:
+        """Remix: hit the length by moving the start of the final passage (its own
+        ending is kept); it may reach back into earlier music of the same recording."""
+        plan = self.finalize(blocks)
+        for _ in range(6):
+            diff = target - plan["total_duration"]
+            if abs(diff) < 1e-3:
+                break
+            # adjust the start of the last phrases (latest first), each by at most 30 s
+            for b in reversed(plan["blocks"]):
+                if abs(diff) < 1e-3:
+                    break
+                if b["kind"] not in ("original", "variation"):
+                    continue
+                rate = b.get("rate", 1.0)
+                want = float(np.clip(diff * rate, -30.0, 30.0))
+                new_base = max(4.0, b["base_duration"] + want)
+                new_start = max(0.0, b["src_end"] - new_base)
+                got = (b["src_end"] - new_start) - b["base_duration"]
+                if abs(got) < 1e-4:
+                    continue
+                b["src_start"] = round(new_start, 3)
+                b["base_duration"] = round(b["src_end"] - new_start, 3)
+                b["duration"] = round(b["base_duration"] / rate, 3)
+                diff -= got / rate
+            plan = self.finalize(plan["blocks"], insert_bridges=False)
+        return plan
+
     # --------------------------------------------------------- processing
     def processing(self, b: dict) -> dict:
         fx = self.settings["effects"]
@@ -620,6 +781,25 @@ class Planner:
         p = {"reverb_wet": 0.0, "reverb_decay": I["decay"], "delay_wet": 0.0, "delay_time": round(dly_t, 3),
              "width": 1.0, "lowpass_hz": None, "highpass_hz": None, "bed_db": None, "gain_trim_db": 0.0}
         kind = "texture" if b["kind"] == "ai_extension" else b["kind"]
+        if self.remix:
+            # keep the songs dry and punchy; colour comes from filters and edits
+            if fx.get("reverb"):
+                p["reverb_wet"], p["reverb_decay"] = (0.1 if kind == "variation" else 0.05), 2.2
+            if fx.get("spatial"):
+                p["width"] = 1.05
+            if fx.get("textures") and kind in ("original", "variation") and \
+                    act_at(self.acts, b.get("start", 0) + b["duration"] / 2)["kind"] in ("ambient", "nocturne"):
+                p["bed_db"] = -24.0  # a faint sustained layer under the breakdown only
+            if kind == "variation":
+                tr = b.get("treatment", "sweep")
+                p["gain_trim_db"] = -1.0
+                if tr == "sweep":  # high-pass build that opens into the full sound
+                    p["sweep"] = {"type": "highpass", "from_hz": 800, "seconds": round(min(10.0, b["duration"] * 0.45), 1)}
+                else:  # muffled (low-passed, "next room") that opens up
+                    p["sweep"] = {"type": "lowpass", "from_hz": 1100, "seconds": round(min(10.0, b["duration"] * 0.5), 1)}
+            for k in ("reverb_wet", "delay_wet", "width"):
+                p[k] = round(float(p[k]), 3)
+            return p
         if fx.get("reverb"):
             p["reverb_wet"] = I["tex_reverb"] if kind in ("texture", "bridge") else I["reverb"]
             if b.get("role") == "climax" and kind == "original":
@@ -667,6 +847,19 @@ class Planner:
             return ("Extended passage", f"{span}, seamlessly extended by repeating "
                     f"{fmt_time(lp['a'])}–{fmt_time(lp['b'])} once (DSP edit, no new material)"
                     + (f" · {th}" if th else ""))
+        rate = b.get("rate", 1.0)
+        nudge = f" · tempo {(rate - 1) * 100:+.1f} %" if abs(rate - 1) > 0.002 else ""
+        if self.remix and kind == "original":
+            return ("Song phrase" if not b.get("ending") else "Ending",
+                    f"{span} as recorded{nudge}" + (f" · {th}" if th else ""))
+        if self.remix and kind == "extended":
+            lp = b["loop"]
+            return ("Loop", f"{span} with {fmt_time(lp['a'])}–{fmt_time(lp['b'])} looped once{nudge}"
+                    + (f" · {th}" if th else ""))
+        if self.remix and kind == "variation":
+            how = {"sweep": "high-pass filter build that opens up", "muffled": "muffled low-pass that opens up"}
+            return ("Remixed reprise", f"{span} again with a {how.get(b.get('treatment'), 'filter')}{nudge}"
+                    + (f" · {th}" if th else ""))
         if kind == "variation":
             return ("Varied reprise", f"Reprise of {span} with a '{b.get('treatment')}' treatment "
                     f"(filtering, space, layering — DSP, not new composition)" + (f" · {th}" if th else ""))
@@ -709,8 +902,10 @@ class Planner:
         if ratio > 4:
             warnings.append(
                 f"The included recordings contain {fmt_time(self.source_seconds)} of music for a "
-                f"{fmt_time(total)} composition (×{ratio:.1f}). Much of the length comes from "
-                f"time-stretched textures and varied reprises; more source material gives more variety.")
+                f"{fmt_time(total)} composition (×{ratio:.1f}). "
+                + ("Phrases will come back fairly often (as remixed reprises and loops); "
+                   if self.remix else "Much of the length comes from time-stretched textures and varied reprises; ")
+                + "more source material gives more variety.")
         orig_share = (by_kind.get("original", 0) + by_kind.get("extended", 0)) / max(1, total)
         unused = [a["track_id"] for a in self.analyses if a["track_id"] not in by_track]
         if unused:
@@ -750,7 +945,8 @@ def rebuild(plan_blocks: list[dict], analyses: list[dict], project_info: dict, s
         kind = b.get("kind", "original")
         if kind not in ("original", "extended", "variation", "texture", "ai_extension"):
             kind = "original"
-        key = b.get("passage_id") if kind in ("original", "variation") and b.get("passage_id") in pl.passages else sid
+        key = (b.get("passage_id") if kind in ("original", "variation")
+               and (b.get("passage_id") in pl.passages or b.get("passage_id") in pl.long_passages) else sid)
         if kind == "extended" and not (pl.sections[sid].get("loop") or {}).get("usable"):
             kind = "original"
         nb = pl._block(kind, key, b.get("duration") if kind in ("texture", "ai_extension") else None,
@@ -759,12 +955,16 @@ def rebuild(plan_blocks: list[dict], analyses: list[dict], project_info: dict, s
         if b.get("coda"):
             nb["coda"] = True
             nb["theme_id"] = None
-        # user trim of an original passage (kept inside the passage, >= 4 s)
+        if b.get("ending"):
+            nb["ending"] = True
+        # user trim of an original passage (kept inside the passage, >= 4 s; a remix
+        # ending may reach back into the same recording)
         if kind in ("original", "variation") and b.get("src_start") is not None and b.get("src_end") is not None:
-            lo, hi = nb["src_start"], nb["src_end"]
+            lo, hi = (0.0 if b.get("ending") else nb["src_start"]), nb["src_end"]
             a0 = float(np.clip(b["src_start"], lo, hi - 4))
             a1 = float(np.clip(b["src_end"], a0 + 4, hi))
-            nb["src_start"], nb["src_end"], nb["duration"] = round(a0, 3), round(a1, 3), round(a1 - a0, 3)
+            nb["src_start"], nb["src_end"] = round(a0, 3), round(a1, 3)
+            nb["duration"] = nb["base_duration"] = round(a1 - a0, 3)
         clean.append(nb)
     if not clean:
         raise ValueError("The plan is empty.")

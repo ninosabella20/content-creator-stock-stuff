@@ -17,9 +17,9 @@ export function fmtBytes(n: number): string {
 export const pct = (x: number | null | undefined) => (x == null ? "–" : `${Math.round(x * 100)}%`);
 
 export const KIND_LABEL: Record<string, string> = {
-  original: "Original",
-  extended: "Extended",
-  variation: "Varied reprise",
+  original: "Song phrase",
+  extended: "Loop / extended",
+  variation: "Reprise",
   texture: "Ambient texture",
   bridge: "Bridge",
   ai_extension: "AI extension",
@@ -44,6 +44,7 @@ export const TECH_LABEL: Record<string, string> = {
   atmospheric_blend: "Atmospheric blend",
   filtered_blend: "Instrumental blend",
   atmospheric_bridge: "Atmospheric bridge",
+  echo_out: "Echo out",
   fade_in: "Fade in",
   fade_out: "Fade out",
 };
