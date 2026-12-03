@@ -696,6 +696,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-02": {
+      "date": "2026-12-02",
+      "status": "published",
+      "run_id": "47062739421",
+      "updated_at": "2026-12-03T08:14:13+00:00",
+      "generator": "gemini:gemini-3.5-flash",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 432.993,
+      "words": 1149,
+      "story_urls": [
+        "https://finance.yahoo.com/technology/ai/articles/tech-firms-extend-rally-ai-024809317.html",
+        "https://finance.yahoo.com/markets/stocks/articles/gta-6-marks-biggest-us-180516965.html",
+        "https://finance.yahoo.com/markets/stocks/articles/starbucks-signals-interest-acquisitions-beyond-180003000.html",
+        "https://finance.yahoo.com/markets/stocks/articles/costco-wholesale-corporation-reports-november-211500939.html",
+        "https://finance.yahoo.com/markets/stocks/articles/coca-cola-just-lost-oracle-202828853.html",
+        "https://finance.yahoo.com/healthcare/articles/summit-therapeutics-soars-13-wolfe-164920966.html",
+        "https://finance.yahoo.com/markets/stocks/articles/record-backlog-require-action-eaton-191516325.html",
+        "https://finance.yahoo.com/markets/stocks/articles/price-increases-sherwin-williams-stock-043046024.html",
+        "https://finance.yahoo.com/energy/articles/chevron-sets-2027-capex-budget-003044186.html",
+        "https://finance.yahoo.com/energy/articles/nextera-energy-nee-back-focus-090810769.html",
+        "https://finance.yahoo.com/real-estate/articles/segro-lse-sgro-set-14-090648096.html"
+      ],
+      "produced_at": "2026-12-03T08:14:04+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "mYJRhi_rdj0",
+        "url": "https://youtu.be/mYJRhi_rdj0",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "2 Dec 2026: Defensive Rotation as Nvidia Scrutiny Weighs",
+        "description": "The S&P 500 closed nearly flat on Wednesday as investors rotated out of high-growth technology names into defensive value sectors. Nvidia faced Capitol Hill scrutiny over export controls, while health care and utilities posted solid gains.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:13 Market Overview\n00:55 Information Technology: Nvidia Corporation\n01:29 Communication Services: Take-Two Interactive\n01:58 Consumer Discretionary: Starbucks Corporation\n02:26 Consumer Staples: Costco Wholesale Corporation\n02:55 Financials: Berkshire Hathaway Inc.\n03:25 Health Care: Summit Therapeutics Inc.\n03:49 Industrials: Eaton Corporation plc\n04:18 Materials: Sherwin-Williams Company\n04:43 Energy: Chevron Corporation\n05:11 Utilities: NextEra Energy, Inc.\n05:33 Real Estate: Prologis, Inc.\n05:57 Geopolitical Intelligence\n06:45 The Takeaway\n\nSources\n• Information Technology: Nvidia Corporation (NVDA): Nvidia Executives Face Capitol Hill Scrutiny Over Export Controls and China Shipments [AFP, 2026-12-02] https://finance.yahoo.com/technology/ai/articles/tech-firms-extend-rally-ai-024809317.html\n• Communication Services: Take-Two Interactive (TTWO): GTA VI Generates Estimated $4.7 Billion in Record-Breaking Launch Week [Stocktwits, 2026-12-02] https://finance.yahoo.com/markets/stocks/articles/gta-6-marks-biggest-us-180516965.html\n• Consumer Discretionary: Starbucks Corporation (SBUX): Starbucks Signals M&A Interest and $2B Savings Plan [Investing.com, 2026-12-02] https://finance.yahoo.com/markets/stocks/articles/starbucks-signals-interest-acquisitions-beyond-180003000.html\n• Consumer Staples: Costco Wholesale Corporation (COST): Costco reports 11.9% November sales growth and $13.3 billion special dividend [GlobeNewswire, 2026-12-02] https://finance.yahoo.com/markets/stocks/articles/costco-wholesale-corporation-reports-november-211500939.html\n• Financials: Berkshire Hathaway Inc. (BRK-B): Berkshire Hathaway Leadership Transitions Following Death of Warren Buffett [TIKR, 2026-12-02] https://finance.yahoo.com/markets/stocks/articles/coca-cola-just-lost-oracle-202828853.html\n• Health Care: Summit Therapeutics Inc. (SMMT): Summit Therapeutics Soars 13% After Ivonescimab Beats Keytruda [TIKR, 2026-12-02] https://finance.yahoo.com/healthcare/articles/summit-therapeutics-soars-13-wolfe-164920966.html\n• Industrials: Eaton Corporation plc (ETN): Eaton Reports Record Sales and Expands Backlog Driven by Grid and AI Demand [Simply Wall St., 2026-12-02] https://finance.yahoo.com/markets/stocks/articles/record-backlog-require-action-eaton-191516325.html\n• Materials: Sherwin-Williams Company (SHW): Sherwin-Williams Implements 8% Price Increase and Reaffirms 2026 Earnings Outlook [Simply Wall St., 2026-12-03] https://finance.yahoo.com/markets/stocks/articles/price-increases-sherwin-williams-stock-043046024.html\n• Energy: Chevron Corporation (CVX): Chevron Sets 2027 Organic Capex Budget at $18.5 Billion to $19.5 Billion [MT Newswires, 2026-12-03] https://finance.yahoo.com/energy/articles/chevron-sets-2027-capex-budget-003044186.html\n• Utilities: NextEra Energy, Inc. (NEE): NextEra Energy Outlines Duane Arnold Nuclear Restart Plan [Simply Wall St., 2026-12-01] https://finance.yahoo.com/energy/articles/nextera-energy-nee-back-focus-090810769.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-02",
+        "date": "2026-12-02",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-02/market-brief-daily-2026-12-02.mp3",
+        "mp3_bytes": 7064918,
+        "duration": 433
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
