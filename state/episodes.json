@@ -747,6 +747,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-03": {
+      "date": "2026-12-03",
+      "status": "published",
+      "run_id": "47286979140",
+      "updated_at": "2026-12-04T07:20:47+00:00",
+      "generator": "gemini:gemini-3.5-flash",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 516.774,
+      "words": 1280,
+      "story_urls": [
+        "https://finance.yahoo.com/technology/ai/articles/jeff-bezos-says-people-sleeping-033006490.html",
+        "https://finance.yahoo.com/technology/ai/articles/meta-eyes-massive-google-tpu-202612570.html",
+        "https://finance.yahoo.com/technology/articles/tesla-explores-possible-spacex-combination-031215582.html",
+        "https://finance.yahoo.com/markets/stocks/articles/costco-sales-growth-accelerates-bank-195900192.html",
+        "https://finance.yahoo.com/markets/options/articles/goldman-acquires-neos-investments-gain-152500520.html",
+        "https://finance.yahoo.com/healthcare/articles/dexcom-sinks-15-medicare-proposes-155337019.html",
+        "https://finance.yahoo.com/markets/stocks/articles/ge-vernova-rises-4-ceo-182543526.html",
+        "https://finance.yahoo.com/markets/stocks/articles/gold-fields-adds-2-39bn-115132387.html",
+        "https://finance.yahoo.com/energy/articles/could-williams-companies-wmb-2-031534832.html",
+        "https://finance.yahoo.com/technology/ai/articles/bloom-energy-climbs-7-elon-140601981.html",
+        "https://finance.yahoo.com/real-estate/articles/does-prologis-pld-gain-39-211555546.html"
+      ],
+      "produced_at": "2026-12-04T07:20:39+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "14JCZbPSWQA",
+        "url": "https://youtu.be/14JCZbPSWQA",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "3 Dec 2026: Amazon Unveils Ergo AI Model on Custom Chips",
+        "description": "The S&P 500 closed virtually unchanged at +0.04% on Thursday, December 3, 2026, as strength in technology and materials offset losses in energy and financial shares. Key corporate developments focused on custom artificial intelligence chips, multi-gigawatt energy infrastructure deals, and cross-border acquisition proposals. Investors also tracked international exchange rate cooperation and technology trade developments.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:16 Market Overview\n00:57 Information Technology: Amazon.com, Inc.\n01:36 Communication Services: Meta Platforms\n02:11 Consumer Discretionary: Tesla, Inc.\n02:51 Consumer Staples: Costco Wholesale Corporation\n03:24 Financials: The Goldman Sachs Group, Inc.\n03:59 Health Care: DexCom, Inc.\n04:31 Industrials: GE Vernova Inc.\n05:03 Materials: Gold Fields Limited\n05:36 Energy: Williams Companies, Inc.\n06:03 Utilities: Bloom Energy Corporation\n06:37 Real Estate: Prologis, Inc.\n07:10 Geopolitical Intelligence\n08:01 The Takeaway\n\nSources\n• Information Technology: Amazon.com, Inc. (AMZN): Amazon Unveils Ergo AI Model Running on Trainium3 Chips [Benzinga, 2026-12-04] https://finance.yahoo.com/technology/ai/articles/jeff-bezos-says-people-sleeping-033006490.html\n• Communication Services: Meta Platforms (META): Meta Negotiates for Massive Google TPU Capacity for AI Training [Stocktwits, 2026-12-02] https://finance.yahoo.com/technology/ai/articles/meta-eyes-massive-google-tpu-202612570.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla Evaluates Potential Combination with SpaceX [MarketBeat, 2026-12-04] https://finance.yahoo.com/technology/articles/tesla-explores-possible-spacex-combination-031215582.html\n• Consumer Staples: Costco Wholesale Corporation (COST): Costco Sales Growth Accelerates as Bank of America Raises Earnings Estimates [Proactive, 2026-12-03] https://finance.yahoo.com/markets/stocks/articles/costco-sales-growth-accelerates-bank-195900192.html\n• Financials: The Goldman Sachs Group, Inc. (GS): Goldman Sachs Acquires NEOS Investments to Expand Active ETF Presence [Zacks, 2026-12-03] https://finance.yahoo.com/markets/options/articles/goldman-acquires-neos-investments-gain-152500520.html\n• Health Care: DexCom, Inc. (DXCM): DexCom Tumbles 15% on Narrower-Than-Expected Proposed Medicare CGM Coverage [TIKR, 2026-12-03] https://finance.yahoo.com/healthcare/articles/dexcom-sinks-15-medicare-proposes-155337019.html\n• Industrials: GE Vernova Inc. (GEV): GE Vernova Raises Q4 Gas Turbine Orders Outlook to 15-20 GW and Eyes $250B Backlog [TIKR, 2026-12-03] https://finance.yahoo.com/markets/stocks/articles/ge-vernova-rises-4-ceo-182543526.html\n• Materials: Gold Fields Limited (GFI): Gold Fields Sweetens Takeover Offer for Northern Star Resources [IntelliNews, 2026-12-02] https://finance.yahoo.com/markets/stocks/articles/gold-fields-adds-2-39bn-115132387.html\n• Energy: Williams Companies, Inc. (WMB): Williams Companies Unveils 2.5-GW Texas Power Project for Data Centers [Simply Wall St., 2026-12-03] https://finance.yahoo.com/energy/articles/could-williams-companies-wmb-2-031534832.html\n• Utilities: Bloom Energy Corporation (BE): Bloom Energy Lands 4.3 GW Fuel Cell Deal With SpaceX [24/7 Wall St., 2026-12-01] https://finance.yahoo.com/technology/ai/articles/bloom-energy-climbs-7-elon-140601981.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-03",
+        "date": "2026-12-03",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-03/market-brief-daily-2026-12-03.mp3",
+        "mp3_bytes": 8405313,
+        "duration": 517
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
