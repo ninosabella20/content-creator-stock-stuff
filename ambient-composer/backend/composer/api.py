@@ -401,6 +401,29 @@ def beat_reference(bid: str, file: UploadFile = File(...)):
     return beats.view(bid)
 
 
+@app.delete("/api/beats/{bid}/reference")
+def beat_reference_delete(bid: str):
+    _beat(bid)
+    beats.clear_reference(bid)
+    return beats.view(bid)
+
+
+@app.get("/api/beats/{bid}/reference.mp3")
+def beat_reference_audio(bid: str):
+    _beat(bid)
+    f = beats.beats_dir() / bid / "reference.mp3"
+    if not f.exists():
+        raise HTTPException(404, "No reference")
+    return FileResponse(f, media_type="audio/mpeg", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/beats/{bid}/reference/understand")
+def beat_reference_understand(bid: str):
+    _beat(bid)
+    beats.start_understand(bid)
+    return beats.view(bid)
+
+
 @app.post("/api/beats/{bid}/generate")
 def beat_generate(bid: str):
     _beat(bid)

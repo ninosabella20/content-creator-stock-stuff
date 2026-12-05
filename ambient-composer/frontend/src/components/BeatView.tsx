@@ -6,8 +6,8 @@ import { fmtTime } from "../util";
 import { JobBar } from "./JobBar";
 import { Waveform } from "./Waveform";
 
-const KEYS = ["", "C major", "C minor", "D major", "D minor", "E minor", "F major", "F minor", "G major", "G minor",
-  "A major", "A minor", "Bb major", "B minor", "C# minor", "F# minor", "Eb major"];
+const TONICS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+const KEYS = ["", ...TONICS.flatMap((t) => [`${t} major`, `${t} minor`])];
 const LENGTHS = [30, 60, 90, 120, 180];
 
 export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void }) {
@@ -31,7 +31,8 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
     beatApi.settings().then(setSettings).catch(() => undefined);
   }, [load]);
 
-  const running = beat?.job && (beat.job.status === "running" || beat.job.status === "queued");
+  const isRun = (j?: { status: string }) => !!j && (j.status === "running" || j.status === "queued");
+  const running = isRun(beat?.job) || isRun(beat?.understand_job);
   useEffect(() => {
     if (!running) return;
     const t = window.setInterval(load, 3000);
@@ -93,6 +94,11 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
           The Beat Maker runs on your free Kaggle GPU. <button className="link" onClick={() => go("#/settings")}><b>Connect Kaggle in Settings</b></button> first.
         </div>
       )}
+
+      <ReferenceBox beat={beat} busy={busy} patch={patch}
+        onFile={(f) => act("Listening to the reference: removing vocals, measuring drums, bass, chords… (up to a minute)", () => beatApi.reference(bid, f))}
+        onClear={() => act("Removing the reference…", () => beatApi.clearReference(bid))}
+        onUnderstand={() => act("Sending the clip to Kaggle…", () => beatApi.understand(bid))} />
 
       <div className="card beat-form">
         <div className="field">
@@ -156,7 +162,6 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
           <textarea className="input" rows={2} value={s.description} placeholder="e.g. bouncy and confident, late-night drive, warm synths, laid-back groove"
             onChange={(e) => patch({ description: e.target.value })} />
         </div>
-        <ReferenceBox beat={beat} onFile={(f) => act("Analysing the reference track…", () => beatApi.reference(bid, f))} />
         <details className="advanced">
           <summary>What the model will be told</summary>
           <p className="mono small caption-preview">{beat.caption_preview}</p>
@@ -202,28 +207,136 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
   );
 }
 
-function ReferenceBox({ beat, onFile }: { beat: Beat; onFile: (f: File) => void }) {
+function pct(x: number) {
+  return `${Math.round(x * 100)}%`;
+}
+
+function ReferenceBox({ beat, busy, patch, onFile, onClear, onUnderstand }: {
+  beat: Beat; busy: string | null; patch: (b: Partial<Beat["spec"]>) => void;
+  onFile: (f: File) => void; onClear: () => void; onUnderstand: () => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
+  const player = usePlayer();
+  const [drag, setDrag] = useState(false);
   const r = beat.reference;
+  const p = r?.profile;
+  const s = beat.spec;
+  const uj = beat.understand_job;
+  const listening = uj && (uj.status === "running" || uj.status === "queued");
+  const src = r ? beatApi.referenceAudio(beat.id, r.added) : "";
+  const cur = !!r && player.isCurrent(src);
+  const d = p?.drums || {};
+  const t = p?.tone;
+  const drumBits = p ? [
+    d.kick_on_beats != null && d.kick_on_beats >= 0.75 ? "kick on every beat" : d.kick_per_beat != null ? `kick ${d.kick_per_beat.toFixed(1)}/beat` : null,
+    d.snare_spacing_beats ? `snare/clap every ${d.snare_spacing_beats.toFixed(1)} beats` : null,
+    d.hats_per_beat != null ? `hi-hats ${d.hats_per_beat.toFixed(1)}/beat${d.hat_roll ? " with rolls" : ""}` : null,
+    d.swing ? (d.swing.swung ? `swung ${d.swing.level}s (${pct(d.swing.ratio)})` : `straight ${d.swing.level}s`) : null,
+  ].filter(Boolean).join(" · ") : "";
+
   return (
-    <div className="field ref-box">
-      <div className="setting-label">
-        Vibe from a reference track <span className="setting-hint">optional · analysed on your Mac; only its tempo, key and feel are used</span>
-      </div>
-      <div className="row">
-        <button className="btn small" onClick={() => input.current?.click()}>{r ? "Use another track" : "Choose a song or video"}</button>
-        {r && (
-          <span className="muted small">
-            {r.filename}: {r.bpm ? `${Math.round(r.bpm)} BPM` : "no clear beat"}{r.key ? ` · ${r.key}` : ""} · {r.moods.join(", ").toLowerCase()} ·{" "}
-            energy {Math.round(r.energy * 100)}% — settings above were filled in from it
-          </span>
-        )}
+    <div className={"card ref-card" + (drag ? " over" : "")}
+      onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
+      <div className="row ref-head">
+        <div className="grow">
+          <h3>Start from a reference track <span className="setting-hint">optional</span></h3>
+          <p className="muted small">
+            Drop a song or video you like. Your Mac measures its tempo, key, chords, drum pattern, bass and tone and fills in
+            the form below; your Kaggle session can then listen to it too and use its sound as a guide.
+          </p>
+        </div>
+        <button className="btn small" disabled={!!busy} onClick={() => input.current?.click()}>{r ? "Use another track" : "Choose a song or video"}</button>
+        {r && <button className="btn ghost small" disabled={!!busy} onClick={onClear}>Remove</button>}
         <input ref={input} type="file" hidden accept="audio/*,video/*" onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onFile(f);
           e.target.value = "";
         }} />
       </div>
+
+      {r && p && (
+        <>
+          <div className="row ref-listen">
+            <button className={"play-btn small" + (cur && player.playing ? " playing" : "")} onClick={() => player.toggle(src)} aria-label="Play the reference excerpt">
+              {cur && player.playing ? "❚❚" : "▶"}
+            </button>
+            <span className="small">
+              <b>{r.filename}</b>
+              <span className="muted"> · analysed {fmtTime(p.excerpt[0])}–{fmtTime(p.excerpt[1])} (its busiest part)
+                {r.vocals_removed ? `, vocals removed first${p.vocal_share != null && p.vocal_share > 0.12 ? "" : " (it had few)"}` : " · tip: download the Vocal Remover's Fast model to analyse songs with singing more accurately"}</span>
+            </span>
+          </div>
+          {r.filled && r.filled.length > 0 && <div className="ok-text small">Filled in from it: {r.filled.join(", ")}. Change anything below.</div>}
+          <dl className="ref-facts">
+            <dt>Tempo</dt>
+            <dd>
+              {p.bpm ? `${Math.round(p.bpm)} BPM` : "no steady beat"}
+              {p.bpm && (
+                <span className="muted small"> · feels like half/double time?{" "}
+                  <button className="link" onClick={() => patch({ bpm: Math.round(p.bpm! / 2) })}>{Math.round(p.bpm / 2)}</button>{" / "}
+                  <button className="link" onClick={() => patch({ bpm: Math.min(200, Math.round(p.bpm! * 2)) })}>{Math.min(200, Math.round(p.bpm * 2))}</button>
+                </span>
+              )}
+            </dd>
+            <dt>Key &amp; chords</dt>
+            <dd>{p.key || "unclear"}{p.key && <span className="muted small"> ({pct(p.key_confidence)} sure)</span>}
+              {p.chord_loop.length > 0 && <> · loop <b>{p.chord_loop.join(" – ")}</b></>}</dd>
+            <dt>Drums</dt><dd>{drumBits || "—"}</dd>
+            {t && (<><dt>Bass &amp; tone</dt>
+              <dd>sub-bass {pct(t.sub_share)} of the energy · {p.brightness_hz < 1800 ? "dark" : p.brightness_hz > 3200 ? "bright" : "balanced"}
+                {t.rolloff_hz < 9000 ? " · rolled-off lo-fi highs" : ""} · {t.stereo_width > 0.45 ? "wide" : t.stereo_width < 0.08 ? "narrow" : "normal"} stereo</dd></>)}
+            {(p.arc || p.melody_register) && (<><dt>Arrangement</dt><dd>{[p.arc, p.melody_register && `${p.melody_register} melody`].filter(Boolean).join(" · ")}</dd></>)}
+            <dt>Sounds like</dt>
+            <dd>
+              {p.genres.length === 0 ? <span className="muted">no clear genre match: pick one below</span> : p.genres.map((g, i) => (
+                <span key={g.genre}>
+                  {i > 0 && " · "}
+                  <button className={"link" + (s.genres.includes(g.genre) ? " on" : "")} title={g.why}
+                    onClick={() => patch({ genres: s.genres.includes(g.genre) ? s.genres.filter((x) => x !== g.genre) : [...s.genres, g.genre].slice(-3) })}>
+                    {g.genre}</button>
+                  <span className="muted small"> ({g.why})</span>
+                </span>
+              ))}
+            </dd>
+          </dl>
+
+          <div className="ref-model">
+            <div className="row">
+              <b className="grow">Your music model's own description</b>
+              <button className="btn ghost small" disabled={!!busy || !!listening} onClick={onUnderstand}>
+                {listening ? "Listening on Kaggle…" : r.model ? "Ask again" : "Ask it to listen (Kaggle)"}
+              </button>
+            </div>
+            {listening && <div className="muted small">{uj!.message}</div>}
+            {uj?.status === "error" && !listening && <div className="err-text small">{uj.error}</div>}
+            {r.model ? (
+              <>
+                <p className="small model-caption">“{r.model.caption}”</p>
+                <div className="muted small">
+                  It hears {r.model.bpm ? `${r.model.bpm} BPM` : "no clear tempo"}{r.model.keyscale ? ` · ${r.model.keyscale}` : ""}
+                  {r.model.timesignature ? ` · ${r.model.timesignature}/4` : ""}
+                  {r.model.bpm && s.bpm !== r.model.bpm && <> · <button className="link" onClick={() => patch({ bpm: r.model!.bpm })}>use its tempo</button></>}
+                  {r.model.keyscale && s.key !== r.model.keyscale && <> · <button className="link" onClick={() => patch({ key: r.model!.keyscale })}>use its key</button></>}
+                </div>
+                <label className="check small">
+                  <input type="checkbox" checked={!!s.use_model_caption} onChange={(e) => patch({ use_model_caption: e.target.checked })} />
+                  Add this description (minus anything about vocals) to what the model is told
+                </label>
+              </>
+            ) : !listening && (
+              <p className="muted small">
+                With your Kaggle tab running, the music model listens to the clip and describes it in its own words: the
+                wording it understands best. This happens automatically when the session is ready as you add a track.
+              </p>
+            )}
+            <label className="check small">
+              <input type="checkbox" checked={!!s.use_reference_audio} onChange={(e) => patch({ use_reference_audio: e.target.checked })} />
+              Use the clip's sound as a guide while generating (closer to the reference; turn off for something more original)
+            </label>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -283,6 +396,7 @@ function VersionCard({ beat, v, setBeat, go }: { beat: Beat; v: BeatVersion; set
           <div className="track-name">Version {v.number}</div>
           <div className="muted small">
             {fmtTime(v.duration)}{v.bpm ? ` · ${v.bpm} BPM` : ""}{v.key ? ` · ${v.key}` : ""} · {new Date(v.created * 1000).toLocaleString()}
+            {v.used_reference ? " · guided by your reference" : ""}
             {v.feedback ? ` · you said: “${v.feedback}”` : ""}
           </div>
         </div>
@@ -318,6 +432,7 @@ const STAGE_TEXT: Record<string, string> = {
   "loading the model": "Loading the music model on Kaggle",
   ready: "Kaggle session ready: about 2½ min per 3-minute version",
   generating: "Generating on Kaggle",
+  "listening to your reference": "Kaggle: the music model is listening to your reference",
   stopped: "Kaggle session stopped",
   failed: "Kaggle session failed",
 };

@@ -74,6 +74,9 @@ export const beatApi = {
   get: (id: string) => req<Beat>("GET", `/api/beats/${id}`),
   patch: (id: string, body: Partial<BeatSpec> & { name?: string }) => req<Beat>("PATCH", `/api/beats/${id}`, body),
   remove: (id: string) => req<{ ok: boolean }>("DELETE", `/api/beats/${id}`),
+  clearReference: (id: string) => req<Beat>("DELETE", `/api/beats/${id}/reference`),
+  understand: (id: string) => req<Beat>("POST", `/api/beats/${id}/reference/understand`),
+  referenceAudio: (id: string, v: number) => `/api/beats/${id}/reference.mp3?v=${Math.round(v)}`,
   reference: (id: string, file: File) => {
     const fd = new FormData();
     fd.append("file", file);

@@ -78,6 +78,20 @@ fading resolution arc is visible, and loudness stays within roughly −13 to −
 * Browser: upload through the page, a real Fast separation, stem switching, download names,
   phone width without horizontal scrolling, no console errors.
 
+## Beat Maker reference tracks
+
+* `tools/make_test_beats.py` makes trap (140 BPM, half-time clap, 16th hats with rolls, 808),
+  house (124, kick on every beat, clap on 2 & 4) and boom-bap (90, swung 8ths at 66 %) patterns over
+  an Am–F–G–Em loop. `tests/test_reference.py`: tempo within 2 BPM, the right top genre for each,
+  half-time / four-on-the-floor / swing (measured 0.655 vs 0.66) detected, chord loop exactly
+  Am–F–G–Em, key A minor or its relative C major.
+* `tests/test_live.py`: the reference fills the form, its 30-s clip travels with the jobs to the
+  simulated Kaggle tab, the model's description is stored and added to the caption without its
+  vocal parts, generation with and without the clip, removing the reference.
+* Browser: upload → panel with measurements and filled form, phone width, no console errors.
+* Real songs: only two short clips were available here; an 11-s clip read 55 BPM (now doubled to
+  110 below 60). Genre rules on dense real mixes are less certain than on the synthetic patterns.
+
 ## Not verified
 
 * **Listening.** I had no audio playback, so musical quality was judged from spectrograms,
@@ -86,6 +100,9 @@ fading resolution arc is visible, and loudness stays within roughly −13 to −
 * Real orchestral, electronic and hybrid scores (only the synthetic set was available).
 * Gemini AI listening: implemented; the live request was rejected because the environment's
   API key was invalid.
+* The Kaggle side of reference tracks (the model describing the clip, reference audio during
+  generation) uses ACE-Step's own functions (`convert_src_audio_to_codes`, `understand_music`,
+  `reference_audio`) but has not run on Kaggle yet.
 * Vocal Remover Best on an Apple GPU (MPS): speed and memory on the 8 GB M1 are untested; if the
   GPU fails it falls back to the CPU automatically.
 * Stable Audio extension and Demucs stems: implemented behind the provider interface, never

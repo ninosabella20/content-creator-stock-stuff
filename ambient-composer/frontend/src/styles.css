@@ -362,3 +362,22 @@ a { color: var(--accent); }
 .row.tight { gap: 6px; align-items: center; flex-wrap: wrap; }
 .banner.row { align-items: center; }
 .quality-row .grow { min-width: 260px; }
+
+/* Beat Maker reference panel */
+.ref-card { display: flex; flex-direction: column; gap: 12px; border-color: rgba(156, 207, 216, 0.3); }
+.ref-card.over { border-color: var(--accent); background: rgba(196, 167, 231, 0.05); }
+.ref-head { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.ref-head h3 { margin: 0 0 4px; }
+.ref-listen { align-items: center; gap: 10px; }
+.play-btn.small { width: 28px; height: 28px; font-size: 11px; flex: none; }
+.ref-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 13.5px; }
+.ref-facts dt { color: var(--muted); }
+.ref-facts dd { margin: 0; }
+.ref-facts .link { display: inline; color: var(--accent); text-decoration: underline dotted; }
+.ref-facts .link.on { font-weight: 700; text-decoration: none; }
+.ref-model { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ref-model .link { display: inline; color: var(--accent); }
+.model-caption { margin: 0; font-style: italic; }
+.ref-model .check { align-items: flex-start; }
+.ref-model .check input { margin-top: 3px; }
+@media (max-width: 600px) { .ref-facts { grid-template-columns: 1fr; gap: 2px; } .ref-facts dd { margin-bottom: 6px; } }

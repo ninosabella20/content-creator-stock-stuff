@@ -8,7 +8,8 @@ notebook then installs ACE-Step, loads the model once and keeps serving jobs.
 The app and the notebook talk through two private Kaggle datasets in the user's
 account (no tunnels, nothing exposed):
 
-* ``music-studio-jobs``    – written by the app: ``jobs.json`` {session, stop, jobs[]}
+* ``music-studio-jobs``    – written by the app: ``jobs.json`` {session, stop, jobs[]} and the
+  short reference clips (``ref_<job_id>.mp3``) that jobs point to
 * ``music-studio-results`` – written by the notebook: ``status.json`` plus finished
   beats as flat files ``<job_id>__beat_<n>.flac`` and ``<job_id>__result.json``.
 
@@ -131,7 +132,7 @@ import json, os, sys, time, shutil, traceback
 import torch
 from acestep.handler import AceStepHandler
 from acestep.llm_inference import LLMHandler
-from acestep.inference import GenerationParams, GenerationConfig, generate_music
+from acestep.inference import GenerationParams, GenerationConfig, generate_music, understand_music
 root = os.getcwd()
 dit = AceStepHandler()
 print("DIT", dit.initialize_service(project_root=root, config_path="acestep-v15-turbo", device="cuda")[1], flush=True)
@@ -139,13 +140,34 @@ llm = LLMHandler()
 print("LM", llm.initialize(checkpoint_dir=os.path.join(root, "checkpoints"), lm_model_path="acestep-5Hz-lm-1.7B",
                            backend="pt", device="cuda")[1], flush=True)
 print("READY", flush=True)
+def understand(path):
+    # the model's own description of a reference clip (caption, tempo, key, metre)
+    codes = dit.convert_src_audio_to_codes(path)
+    if not codes or not codes.startswith("<|audio_code_"):
+        return {"ok": False, "error": (codes or "no audio codes")[:300]}
+    r = understand_music(llm, audio_codes=codes, temperature=0.3)
+    if not r.success:
+        return {"ok": False, "error": r.error or r.status_message}
+    return {"ok": True, "understanding": {"caption": r.caption, "bpm": r.bpm, "keyscale": r.keyscale,
+                                           "timesignature": r.timesignature, "language": r.language}}
+
+
 for line in sys.stdin:
     job = json.loads(line)
+    if job.get("type") == "understand":
+        try:
+            out = understand(job["ref_path"])
+        except Exception as e:
+            out = {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
+            traceback.print_exc()
+        print("RESULT " + json.dumps(out, default=str), flush=True)
+        continue
     try:
         params = GenerationParams(task_type="text2music", caption=job["caption"], lyrics="[Instrumental]",
                                   instrumental=True, bpm=job.get("bpm"), keyscale=job.get("key") or "",
                                   timesignature="4", duration=float(job["duration"]), inference_steps=8,
-                                  shift=3.0, seed=-1, thinking=True)
+                                  shift=3.0, seed=-1, thinking=True,
+                                  reference_audio=job.get("ref_path") or None)
         want = int(job["variations"])
         per = max(1, int(360 // max(1.0, float(job["duration"]))))  # <= 6 min of audio per GPU batch
         beats, err = [], None
@@ -207,9 +229,21 @@ while True:
     if todo:
         j = todo[0]
         last_job = time.time()
-        STATUS.update(stage="generating", current=j["job_id"])
-        log("generating", j["job_id"], j["caption"][:80])
+        kind = j.get("type", "generate")
+        STATUS.update(stage="listening to your reference" if kind == "understand" else "generating", current=j["job_id"])
+        log(kind, j["job_id"], (j.get("caption") or j.get("ref") or "")[:80])
+        publish("start " + j["job_id"])  # lets the app show "generating" instead of "in the queue"
         t = time.time()
+        if j.get("ref"):
+            os.makedirs("/tmp/ms_refs", exist_ok=True)
+            j["ref_path"] = os.path.join("/tmp/ms_refs", j["ref"])
+            if not os.path.exists(j["ref_path"]):
+                sh(f"kaggle datasets download {JOBS} -f {j['ref']} -p /tmp/ms_refs -o -q", check=False)
+                for z in glob.glob("/tmp/ms_refs/*.zip"):
+                    sh(f"cd /tmp/ms_refs && unzip -o -q {z} && rm -f {z}", check=False)
+            if not os.path.exists(j["ref_path"]):
+                log("reference clip missing; continuing without it")
+                j.pop("ref_path")
         proc.stdin.write(json.dumps(j) + "\n")
         proc.stdin.flush()
         res = None
@@ -218,7 +252,7 @@ while True:
                 res = json.loads(line[7:])
                 break
             log("server:", line.strip())
-        res = res or {"ok": False, "error": "the generator stopped", "beats": []}
+        res = res or {"ok": False, "error": "the music model stopped (see live_log.txt)", "beats": []}
         res["job_id"], res["seconds"] = j["job_id"], round(time.time() - t, 1)
         json.dump(res, open(os.path.join(OUT, f"{j['job_id']}__result.json"), "w"))
         # keep only the newest results so uploads stay small
@@ -283,10 +317,19 @@ def _dataset_meta(user: str, slug: str, title: str) -> dict:
     return {"title": title, "id": f"{user}/{slug}", "licenses": [{"name": "CC0-1.0"}]}
 
 
+def refs_dir() -> Path:
+    return store.ROOT / "live_refs"
+
+
 def _publish_jobs(kg, env: dict, user: str, payload: dict, create: bool = False) -> None:
+    """Upload jobs.json plus the reference clips its jobs use (a dataset version replaces all files)."""
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
         (td / "jobs.json").write_text(json.dumps(payload))
+        for j in payload.get("jobs", []):
+            src = refs_dir() / j["ref"] if j.get("ref") else None
+            if src and src.exists():
+                (td / j["ref"]).write_bytes(src.read_bytes())
         (td / "dataset-metadata.json").write_text(json.dumps(_dataset_meta(user, JOBS_SLUG, "Music Studio Jobs")))
         if create:
             kg(["datasets", "create", "-p", str(td), "-q"], env, timeout=180)
@@ -376,11 +419,21 @@ def _read_downloaded(d: Path, name: str):
     return json.loads(p.read_text()) if p.exists() else None
 
 
-def enqueue(kg, env: dict, user: str, job: dict) -> None:
+def enqueue(kg, env: dict, user: str, job: dict, ref_audio: Path | None = None) -> None:
+    """Add a job; ``ref_audio`` (a short MP3) is uploaded with it as ``job['ref']``."""
+    if ref_audio is not None and ref_audio.exists():
+        refs_dir().mkdir(parents=True, exist_ok=True)
+        name = f"ref_{job['job_id']}.mp3"
+        (refs_dir() / name).write_bytes(ref_audio.read_bytes())
+        job["ref"] = name
     with _lock:
         s = state()
         s.setdefault("jobs", []).append(job)
         s["jobs"] = s["jobs"][-6:]
+        keep = {j.get("ref") for j in s["jobs"]}
+        for f in refs_dir().glob("ref_*.mp3") if refs_dir().exists() else []:
+            if f.name not in keep:
+                f.unlink(missing_ok=True)
         _save_state(s)
         _publish_jobs(kg, env, user, {"session": s["session"], "stop": False, "jobs": s["jobs"]})
 

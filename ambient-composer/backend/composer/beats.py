@@ -206,12 +206,15 @@ def set_spec(bid: str, spec: dict) -> dict:
             s["description"] = str(spec["description"] or "")[:300]
         if "variations" in spec:
             s["variations"] = int(min(4, max(1, int(spec["variations"]))))
+        for k in ("use_reference_audio", "use_model_caption"):
+            if k in spec:
+                s[k] = bool(spec[k])
         if "name" in spec:
             d["name"] = str(spec["name"])[:120] or d["name"]
     return update(bid, upd)
 
 
-def build_caption(spec: dict, feedback: list[dict]) -> str:
+def build_caption(spec: dict, feedback: list[dict], ref_caption: str = "") -> str:
     """Natural-language description for the model (max 512 characters)."""
     genres = ", ".join(spec.get("genres") or []) or "modern"
     moods = ", ".join(m.lower() for m in (spec.get("moods") or []))
@@ -225,7 +228,13 @@ def build_caption(spec: dict, feedback: list[dict]) -> str:
     notes = [f["text"] for f in feedback[-4:] if f.get("text")]
     if notes:
         parts.append("Adjustments: " + "; ".join(notes))
-    parts.append("No vocals, studio quality, clean mix")
+    tail = "No vocals, studio quality, clean mix"
+    if ref_caption and spec.get("use_model_caption"):
+        room = 512 - len(". ".join(parts + [tail])) - len(". In the style of: ") - 2
+        if room > 40:
+            rc = ref_caption[:room]
+            parts.append("In the style of: " + (rc[: rc.rfind(" ")] if len(ref_caption) > room else rc))
+    parts.append(tail)
     cap = ". ".join(p.strip().rstrip(".") for p in parts if p.strip()) + "."
     return cap[:512]
 
@@ -260,43 +269,110 @@ def apply_feedback(bid: str, text: str, chips: list[str], version_id: str | None
 
 
 def set_reference(bid: str, filename: str, tmp: Path) -> dict:
-    """Analyse a reference track locally and fill tempo/key/mood from it."""
-    from . import analysis
+    """Profile a reference track on this computer and fill the form from it.
+
+    Vocals are removed first when the Vocal Remover's Fast model is already on this
+    computer. The busiest 30 s (vocal-free when possible) is kept as ``reference.mp3``:
+    it is played on the page, sent to the music model on Kaggle to describe, and
+    used there as a sound reference when generating.
+    """
+    from . import reference, separation
     try:
         x = audio_io.decode(tmp)
     except audio_io.AudioError as e:
         raise ValueError(f"{filename}: {e}") from e
-    x = x[: audio_io.SR * 240]  # first 4 minutes are plenty
-    a = analysis.analyze_track(x, "ref")
-    info = analysis.finalize_project([a])
-    energy = sum(i["energy"] for i in info["sections"].values()) / max(1, len(info["sections"]))
-    moods = sorted({i["mood"]["label"].split(" / ")[0] for i in info["sections"].values()})[:2]
-    ref = {"filename": filename, "bpm": a["tempo"]["bpm"] if a["tempo"]["pulsed"] else None,
-           "key": a["key"]["label"] if a["key"]["label"] != "Uncertain" else "",
-           "timbre": a["timbre"]["primary"], "moods": moods,
-           "energy": round(energy, 2), "brightness_hz": a["brightness_hz"],
-           "percussive": a["percussive_ratio"]}
+    sep = None
+    if separation.engine_installed("fast") and separation.model_ready("fast"):
+        sep = lambda clip: separation.separate(clip, "fast")  # noqa: E731
+    prof, excerpt = reference.profile(x, sep)
+    audio_io.encode_mp3(excerpt, _path(bid) / "reference.mp3", "192k")
+    ref = {"filename": filename, "added": time.time(), "profile": prof, "model": None,
+           "bpm": prof["bpm"], "key": prof["key"], "vocals_removed": prof["vocal_share"] is not None}
 
     def upd(d):
         d["reference"] = ref
         s = d["spec"]
-        if ref["bpm"]:
-            s["bpm"] = int(round(ref["bpm"]))
-        if ref["key"]:
-            s["key"] = ref["key"]
-        hints = []
-        if ref["energy"] > 0.6:
-            hints.append("high energy")
-        elif ref["energy"] < 0.35:
-            hints.append("laid-back, low energy")
-        hints.append("bright, crisp sound" if ref["brightness_hz"] > 2200 else "warm, dark sound")
-        if ref["percussive"] > 0.35:
-            hints.append("prominent drums")
-        s["description"] = ("Vibe like the reference: " + ", ".join(hints))[:300]
-        for m in ref["moods"]:
-            if m in MOODS and m not in s["moods"]:
-                s["moods"] = (s["moods"] + [m])[:3]
+        s["use_reference_audio"] = True
+        filled = []
+        if prof["bpm"]:
+            s["bpm"] = int(round(min(200, max(50, prof["bpm"]))))
+            filled.append("tempo")
+        if prof["key"]:
+            s["key"] = prof["key"]
+            filled.append("key")
+        if prof["genre_confident"]:
+            s["genres"] = [g["genre"] for g in prof["genres"] if g["score"] >= prof["genres"][0]["score"] - 1][:2]
+            filled.append("genre")
+        moods = [m for m in prof["moods"] if m in MOODS]
+        if moods:
+            s["moods"] = moods[:3]
+            filled.append("mood")
+        if prof["suggested"]["instruments"]:
+            s["instruments"] = prof["suggested"]["instruments"][:200]
+            filled.append("instruments")
+        if prof["suggested"]["description"]:
+            s["description"] = prof["suggested"]["description"][:300]
+            filled.append("description")
+        ref["filled"] = filled
+    d = update(bid, upd)
+    if kaggle_live.active():
+        try:
+            start_understand(bid)
+        except jobs.JobError:
+            pass
+    return d
+
+
+def clear_reference(bid: str) -> dict:
+    (_path(bid) / "reference.mp3").unlink(missing_ok=True)
+
+    def upd(d):
+        d["reference"] = None
+        d["spec"]["use_reference_audio"] = False
+        d["spec"]["use_model_caption"] = False
     return update(bid, upd)
+
+
+VOCAL_WORDS = re.compile(r"[^.;,]*\b(vocal|vocals|singer|singing|sung|rap|rapper|rapping|voice|lyrics?|"
+                         r"chorus|verse|hook|choir|male|female)\b[^.;,]*[.;,]?", re.I)
+
+
+def model_caption(d: dict) -> str:
+    """The music model's own description of the reference, without the parts about vocals."""
+    m = ((d.get("reference") or {}).get("model") or {}).get("caption") or ""
+    m = VOCAL_WORDS.sub("", m)
+    return re.sub(r"\s+", " ", re.sub(r"\s+([.,;])", r"\1", m)).strip(" ,;.")
+
+
+def start_understand(bid: str) -> dict:
+    d = load(bid)
+    if not (_path(bid) / "reference.mp3").exists():
+        raise jobs.JobError("Add a reference track first.")
+    if not kaggle_live.active():
+        raise jobs.JobError("Start the Kaggle session first (open the Kaggle tab and click Run All).")
+    _kaggle_env()
+    return jobs.submit("beat-" + bid, "understand", _live_understand_job, bid)
+
+
+def _live_understand_job(progress, bid: str) -> dict:
+    job_id = uuid.uuid4().hex[:8]
+    job = {"job_id": job_id, "type": "understand", "created": time.time()}
+    env, user = _kaggle_env()
+    progress(0.05, "Sending the clip to your Kaggle session")
+    kaggle_live.enqueue(kaggle, env, user, job, _path(bid) / "reference.mp3")
+    dl = beats_dir() / bid / "incoming" / job_id
+    res = _await_live(bid, job_id, dl, progress, "Kaggle: the music model is listening", limit_min=30)
+    shutil.rmtree(dl, ignore_errors=True)
+    if not res.get("ok"):
+        raise jobs.JobError(f"The music model couldn't describe the clip: {res.get('error')}")
+    u = res["understanding"]
+
+    def upd(d):
+        if d.get("reference"):
+            d["reference"]["model"] = {**u, "time": time.time()}
+            d["spec"]["use_model_caption"] = True
+    update(bid, upd)
+    return {"understanding": u}
 
 
 # --------------------------------------------------------------- generation
@@ -341,22 +417,15 @@ def live_stop() -> dict:
     return live_view()
 
 
-def _live_generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
-    job_id = uuid.uuid4().hex[:8]
-    caption = build_caption(spec, feedback)
-    job = {"job_id": job_id, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
-           "duration": spec.get("duration", 90), "variations": spec.get("variations", 2), "created": time.time()}
-    _set_job_state(bid, job_id, caption=caption)
+def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_min: int = 50) -> dict:
+    """Poll the live session until ``job_id`` has a published result; returns it (files in ``dl``)."""
     env, user = _kaggle_env()
-    progress(0.05, "Sending to your Kaggle session")
-    kaggle_live.enqueue(kaggle, env, user, job)
     _cancel.discard(bid)
     t0 = _now()
-    dl = beats_dir() / bid / "incoming" / job_id
     while True:
         if bid in _cancel:
             _cancel.discard(bid)
-            raise jobs.JobError("Cancelled. (If the Kaggle tab already started this beat it finishes there "
+            raise jobs.JobError("Cancelled. (If the Kaggle tab already started this job it finishes there "
                                 "but isn't used.)")
         s = kaggle_live.refresh_status(kaggle, env, user)
         st = s.get("status", {})
@@ -367,24 +436,43 @@ def _live_generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> 
         if stage in ("stopped",) or not kaggle_live.active():
             raise jobs.JobError("The Kaggle session has stopped. Open the Beat Maker again to start a new one.")
         if job_id in (st.get("done") or []):
-            progress(0.88, "Downloading your beats")
+            progress(0.88, "Downloading from Kaggle")
             res = kaggle_live.fetch_result(kaggle, env, user, job_id, dl)
             if res is not None:
-                break
+                return res
         else:
+            busy = st.get("current") == job_id
             msg = {"waiting for Run All": "Waiting for the Kaggle tab: click Run All there",
                    "starting": "Kaggle tab started", "installing the music model": "Kaggle tab: installing the "
-                   "music model (first beat of a session takes ~10 min)", "loading the model": "Kaggle tab: "
-                   "loading the model", "ready": "In the queue of your Kaggle session",
-                   "generating": "Generating on Kaggle"}.get(stage, f"Kaggle: {stage}")
-            p = 0.6 if stage == "generating" else 0.15 if stage != "ready" else 0.4
+                   "music model (about 3–5 min, once per session)", "loading the model": "Kaggle tab: "
+                   "loading the model", "ready": "In the queue of your Kaggle session"}.get(stage)
+            msg = busy_msg if busy else msg or "In the queue of your Kaggle session"
+            p = 0.6 if busy else 0.15 if stage not in ("ready", "generating", "listening to your reference") else 0.4
             progress(p, f"{msg} · {int(el // 60)} min")
-        if el > 50 * 60:
-            raise jobs.JobError("No result from the Kaggle session after 50 minutes.")
-        _sleep(25)
+        if el > limit_min * 60:
+            raise jobs.JobError(f"No result from the Kaggle session after {limit_min} minutes.")
+        _sleep(25 if limit_min > 30 else 15)
+
+
+def _live_generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
+    job_id = uuid.uuid4().hex[:8]
+    d = load(bid)
+    caption = build_caption(spec, feedback, model_caption(d))
+    job = {"job_id": job_id, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
+           "duration": spec.get("duration", 90), "variations": spec.get("variations", 2), "created": time.time()}
+    ref = _path(bid) / "reference.mp3"
+    use_ref = bool(spec.get("use_reference_audio") and ref.exists())
+    _set_job_state(bid, job_id, caption=caption)
+    env, user = _kaggle_env()
+    progress(0.05, "Sending to your Kaggle session")
+    kaggle_live.enqueue(kaggle, env, user, job, ref if use_ref else None)
+    dl = beats_dir() / bid / "incoming" / job_id
+    res = _await_live(bid, job_id, dl, progress, "Generating on Kaggle")
     if not res.get("ok"):
         raise jobs.JobError(f"Generation failed on Kaggle: {res.get('error')}")
     progress(0.93, "Preparing your beats")
+    if use_ref:
+        job["used_reference"] = True
     added = _import_versions(bid, job, res, dl)
     shutil.rmtree(dl, ignore_errors=True)
     return {"versions": added}
@@ -538,7 +626,7 @@ def _import_versions(bid: str, job: dict, res: dict, dl: Path) -> list[str]:
         new.append({"id": vid, "created": time.time(), "job_id": job["job_id"], "caption": job["caption"],
                     "seed": b.get("seed"), "bpm": bpm or job.get("bpm"), "key": b.get("keyscale") or job.get("key"),
                     "duration": round(len(x) / audio_io.SR, 2), "liked": False, "feedback": None,
-                    "engine": "ACE-Step 1.5 turbo on Kaggle"})
+                    "engine": "ACE-Step 1.5 turbo on Kaggle", "used_reference": bool(job.get("used_reference"))})
 
     def upd(d):
         n0 = len(d["versions"])
@@ -577,9 +665,16 @@ def view(bid: str) -> dict:
     if j:
         d["job"] = jobs.public(j)
     else:
-        last = [x for x in jobs._jobs.values() if x["project_id"] == "beat-" + bid]
+        last = [x for x in jobs._jobs.values() if x["project_id"] == "beat-" + bid and x["type"] == "generate"]
         if last:
             d["job"] = jobs.public(sorted(last, key=lambda x: x["created"])[-1])
-    d["caption_preview"] = build_caption(d["spec"], d["feedback"])
+    d["caption_preview"] = build_caption(d["spec"], d["feedback"], model_caption(d))
+    u = jobs.running("beat-" + bid, "understand")
+    if u:
+        d["understand_job"] = jobs.public(u)
+    else:
+        last = [x for x in jobs._jobs.values() if x["project_id"] == "beat-" + bid and x["type"] == "understand"]
+        if last:
+            d["understand_job"] = jobs.public(sorted(last, key=lambda x: x["created"])[-1])
     d["options"] = {"genres": GENRES, "moods": MOODS, "quick_feedback": list(QUICK_FEEDBACK)}
     return d

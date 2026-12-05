@@ -131,3 +131,71 @@ def test_live_session_failure_is_reported(data_dir, monkeypatch):
     with pytest.raises(jobs.JobError, match="install: boom"):
         beats._live_generate_job(lambda p, m: None, b["id"], b["spec"], [])
     assert shutil and time
+
+
+def test_reference_clip_is_heard_and_guides_generation(data_dir, monkeypatch, tmp_path):
+    """Reference: profiled locally, sent with jobs, described by the music model, used in the caption."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    import make_test_beats
+    fake = FakeKaggleLive()
+    monkeypatch.setattr(beats, "kaggle", fake)
+    beats.save_kaggle("tester", "test-token")
+    beats.live_start()
+    sid = kaggle_live.state()["session"]
+    b = beats.create("ref")
+    x, _ = make_test_beats.pattern("house", bars=16)
+    src = tmp_path / "ref.wav"
+    audio_io.encode_audio(x, src, "wav")
+    monkeypatch.setattr(beats, "start_understand", lambda bid: None)  # run it by hand below
+    d = beats.set_reference(b["id"], "club track.wav", src)
+    assert d["spec"]["genres"][0] == "House" and abs(d["spec"]["bpm"] - 124) <= 2
+    assert "four-on-the-floor kick" in d["spec"]["instruments"] and d["spec"]["use_reference_audio"]
+    assert {"tempo", "genre", "instruments"} <= set(d["reference"]["filled"])
+    ref_mp3 = beats.beats_dir() / b["id"] / "reference.mp3"
+    assert 25 <= audio_io.probe(ref_mp3)["duration"] <= 31  # the busiest 30 s
+
+    seen = {}
+
+    def notebook_step(seconds):
+        jobsj = json.loads(fake.datasets["tester/music-studio-jobs"]["jobs.json"])
+        status = {"session": sid, "stage": "ready", "ready": True, "done": []}
+        for j in jobsj["jobs"]:
+            seen[j["job_id"]] = j
+            if j.get("ref"):
+                assert j["ref"] in fake.datasets["tester/music-studio-jobs"]  # the clip travels with the job
+            if j.get("type") == "understand":
+                res = {"ok": True, "understanding": {
+                    "caption": "An energetic deep house track with a warm bassline, male vocals and lush pads.",
+                    "bpm": 124, "keyscale": "A minor", "timesignature": "4", "language": "en"}}
+            else:
+                p = data_dir / f"{j['job_id']}__beat_1.flac"
+                audio_io.encode_audio(x[: audio_io.SR * 3], p, "flac")
+                fake.worker_publish({p.name: p.read_bytes()})
+                res = {"ok": True, "beats": [{"file": p.name, "seed": 1, "bpm": 124, "keyscale": "A minor"}]}
+            fake.worker_publish({f"{j['job_id']}__result.json": json.dumps(res).encode()})
+            status["done"].append(j["job_id"])
+        fake.worker_publish({"status.json": json.dumps(status).encode()})
+
+    monkeypatch.setattr(beats, "_sleep", notebook_step)
+    beats._live_understand_job(lambda p, m: None, b["id"])
+    d = beats.load(b["id"])
+    assert d["reference"]["model"]["keyscale"] == "A minor" and d["spec"]["use_model_caption"]
+    cap = beats.build_caption(d["spec"], d["feedback"], beats.model_caption(d))
+    assert "In the style of: An energetic deep house track with a warm bassline" in cap
+    style = cap.split("In the style of:")[1].split("No vocals")[0].lower()
+    assert "vocal" not in style and "male" not in style and len(cap) <= 512
+
+    beats.set_spec(b["id"], {"variations": 1})
+    out = beats._live_generate_job(lambda p, m: None, b["id"], beats.load(b["id"])["spec"], [])
+    gen = [j for j in seen.values() if j.get("type") != "understand"][0]
+    assert gen["ref"].startswith("ref_") and "In the style of" in gen["caption"]
+    v = beats.load(b["id"])["versions"][0]
+    assert out["versions"] == [v["id"]] and v["used_reference"]
+
+    # turning the guide off sends no clip; removing the reference clears it
+    beats.set_spec(b["id"], {"use_reference_audio": False})
+    beats._live_generate_job(lambda p, m: None, b["id"], beats.load(b["id"])["spec"], [])
+    assert "ref" not in list(seen.values())[-1]
+    d = beats.clear_reference(b["id"])
+    assert d["reference"] is None and not ref_mp3.exists()

@@ -28,6 +28,18 @@ tab open. On a T4 the model sets up in ~3 min per session, then each 3-minute ve
 tab talk to the app. Sessions use the ~30 free GPU hours per week and stop after 25 idle minutes.
 Artist and song names mean nothing to the model – describe the sound instead.
 
+**Reference tracks.** Drop a song or video at the top of a beat. On your Mac the app takes its
+busiest 30 s (vocals removed first when the Vocal Remover's Fast model is downloaded) and measures
+tempo, key, the repeating chord loop, the drum pattern (kick on every beat or not, where the
+snare/clap falls, hi-hat rate and rolls, swing ratio), sub-bass share, tone, stereo width and the
+energy arc; it suggests genres (with the reasons) and moods, and fills in tempo, key, genre, mood,
+instruments and description. With the Kaggle tab running, the music model itself then listens to
+the clip and describes it in its own words (tempo, key, metre and a caption); that caption, minus
+anything about vocals, can be added to what the model is told. The clip can also be sent with
+each run as a sound reference (ACE-Step's reference audio), on by default and switchable. Genre and
+drum readings are rules of thumb on measurements: tested on synthetic trap / house / boom-bap
+patterns with known answers, less certain on dense real mixes – the page shows the evidence.
+
 ## Vocal Remover
 
 Removes the singer from songs **or videos**: each upload becomes an **instrumental** and a

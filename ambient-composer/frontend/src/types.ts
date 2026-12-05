@@ -297,6 +297,8 @@ export interface BeatSpec {
   instruments: string;
   description: string;
   variations: number;
+  use_reference_audio?: boolean;
+  use_model_caption?: boolean;
 }
 
 export interface BeatVersion {
@@ -311,6 +313,7 @@ export interface BeatVersion {
   liked: boolean;
   feedback: string | null;
   engine: string;
+  used_reference?: boolean;
 }
 
 export interface Beat {
@@ -321,11 +324,50 @@ export interface Beat {
   spec: BeatSpec;
   feedback: { time: number; text: string; chips: string[]; version: string | null }[];
   versions: BeatVersion[];
-  reference: null | { filename: string; bpm: number | null; key: string; timbre: string; moods: string[]; energy: number };
+  reference: null | BeatReference;
   job?: Job;
+  understand_job?: Job;
   last_job?: { id: string; caption?: string; log?: string };
   caption_preview: string;
   options: { genres: string[]; moods: string[]; quick_feedback: string[] };
+}
+
+export interface ReferenceProfile {
+  bpm: number | null;
+  bpm_alternatives: string[];
+  key: string;
+  mode: string | null;
+  key_confidence: number;
+  chord_loop: string[];
+  harmony: string;
+  brightness_hz: number;
+  percussive: number;
+  energy: number;
+  arc: string | null;
+  melody_register: string | null;
+  drums: {
+    kick_per_beat?: number; snare_per_beat?: number; hats_per_beat?: number; kick_on_beats?: number; hat_roll?: boolean;
+    swing?: { level: string; ratio: number; swung: boolean }; snare_spacing_beats?: number;
+  };
+  tone: { sub_share: number; low_share: number; rolloff_hz: number; stereo_width: number };
+  vocal_share: number | null;
+  excerpt: [number, number];
+  duration: number;
+  genres: { genre: string; score: number; why: string }[];
+  genre_confident: boolean;
+  moods: string[];
+  suggested: { instruments: string; description: string };
+}
+
+export interface BeatReference {
+  filename: string;
+  added: number;
+  bpm: number | null;
+  key: string;
+  vocals_removed: boolean;
+  filled?: string[];
+  profile?: ReferenceProfile;
+  model: null | { caption: string; bpm: number | null; keyscale: string; timesignature: string; time: number };
 }
 
 export interface BeatListItem {
