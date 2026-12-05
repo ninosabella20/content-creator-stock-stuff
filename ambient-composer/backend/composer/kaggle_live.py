@@ -115,7 +115,8 @@ try:
                                capture_output=True, text=True).stdout.strip())
     if not os.path.isdir(ACE):
         sh(f"git clone --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git {ACE}")
-    env = dict(os.environ, UV_LINK_MODE="copy")
+    # MPLBACKEND: Kaggle sets a notebook-only matplotlib backend that crashes ACE-Step's own matplotlib
+    env = dict(os.environ, UV_LINK_MODE="copy", MPLBACKEND="Agg")
     sh("pip install -q uv")
     sh("uv sync", cwd=ACE, env=env)
     sh("uv run acestep-download", cwd=ACE, env=env)
@@ -127,6 +128,7 @@ except Exception as e:
 
 SERVER = r"""
 import json, os, sys, time, shutil, traceback
+import torch
 from acestep.handler import AceStepHandler
 from acestep.llm_inference import LLMHandler
 from acestep.inference import GenerationParams, GenerationConfig, generate_music
@@ -144,15 +146,31 @@ for line in sys.stdin:
                                   instrumental=True, bpm=job.get("bpm"), keyscale=job.get("key") or "",
                                   timesignature="4", duration=float(job["duration"]), inference_steps=8,
                                   shift=3.0, seed=-1, thinking=True)
-        cfg = GenerationConfig(batch_size=int(job["variations"]), audio_format="flac", use_random_seed=True)
-        res = generate_music(dit, llm, params, cfg, save_dir="/tmp/ace_out")
-        beats = []
-        for i, a in enumerate(getattr(res, "audios", []) or []):
-            name = "%s__beat_%d.flac" % (job["job_id"], i + 1)
-            shutil.copy(a["path"], os.path.join("/tmp/ms_results", name))
-            p = a.get("params") or {}
-            beats.append({"file": name, "seed": p.get("seed"), "bpm": p.get("bpm"), "keyscale": p.get("keyscale")})
-        out = {"ok": bool(beats), "error": None if beats else str(getattr(res, "error", "no audio")), "beats": beats}
+        want = int(job["variations"])
+        per = max(1, int(360 // max(1.0, float(job["duration"]))))  # <= 6 min of audio per GPU batch
+        beats, err = [], None
+        while len(beats) < want:
+            b = min(per, want - len(beats))
+            try:
+                res = generate_music(dit, llm, params, GenerationConfig(batch_size=b, audio_format="flac",
+                                     use_random_seed=True), save_dir="/tmp/ace_out")
+            except Exception as e:
+                if "out of memory" in str(e).lower() and b > 1:
+                    print("GPU memory full with %d at once; one at a time now" % b, flush=True)
+                    per = 1
+                    torch.cuda.empty_cache()
+                    continue
+                raise
+            got = getattr(res, "audios", []) or []
+            if not got:
+                err = str(getattr(res, "error", None) or "no audio")
+                break
+            for a in got:
+                name = "%s__beat_%d.flac" % (job["job_id"], len(beats) + 1)
+                shutil.copy(a["path"], os.path.join("/tmp/ms_results", name))
+                p = a.get("params") or {}
+                beats.append({"file": name, "seed": p.get("seed"), "bpm": p.get("bpm"), "keyscale": p.get("keyscale")})
+        out = {"ok": bool(beats), "error": None if beats else err, "beats": beats}
     except Exception as e:
         out = {"ok": False, "error": "%s: %s" % (type(e).__name__, e), "beats": []}
         traceback.print_exc()

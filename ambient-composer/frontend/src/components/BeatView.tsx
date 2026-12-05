@@ -163,8 +163,8 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
         </details>
         <div className="settings-foot">
           <span className="muted small">
-            Runs ACE-Step 1.5 (open-source, MIT) on a free Kaggle GPU. Each run takes about 5–15 minutes, mostly start-up; the
-            first run of the day can be slower.
+            Runs ACE-Step 1.5 (open-source, MIT) on a free Kaggle GPU. Once the Kaggle tab is ready, each 3-minute version
+            takes about 2½ minutes (4 versions ≈ 10 min); shorter beats are quicker.
           </span>
           <button className="btn primary" disabled={!!running || !configured || !!busy}
             onClick={() => act("Sending to Kaggle…", () => beatApi.generate(bid))}>
@@ -314,9 +314,9 @@ const STAGE_TEXT: Record<string, string> = {
   "waiting for Run All": "Waiting for you to click Run All in the Kaggle tab",
   "not started": "Waiting for you to click Run All in the Kaggle tab",
   starting: "Kaggle tab started",
-  "installing the music model": "Setting up the music model on Kaggle (about 10 min, once per session)",
+  "installing the music model": "Setting up the music model on Kaggle (about 3–5 min, once per session)",
   "loading the model": "Loading the music model on Kaggle",
-  ready: "Kaggle session ready: beats take about 1–3 minutes",
+  ready: "Kaggle session ready: about 2½ min per 3-minute version",
   generating: "Generating on Kaggle",
   stopped: "Kaggle session stopped",
   failed: "Kaggle session failed",

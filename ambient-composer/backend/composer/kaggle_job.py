@@ -63,20 +63,38 @@ params = GenerationParams(task_type="text2music", caption=job["caption"], lyrics
                           instrumental=True, bpm=job.get("bpm"), keyscale=job.get("key") or "",
                           timesignature=job.get("timesig") or "", duration=float(job["duration"]),
                           inference_steps=int(job.get("steps", 8)), shift=3.0, seed=-1, thinking=True)
-config = GenerationConfig(batch_size=int(job["variations"]), audio_format="flac", use_random_seed=True)
-res = generate_music(dit, llm, params, config, save_dir="/tmp/ace_out")
-print("success:", getattr(res, "success", None), getattr(res, "error", None), getattr(res, "status_message", None), flush=True)
-out = []
-for i, a in enumerate(getattr(res, "audios", []) or []):
-    dst = "/kaggle/working/beat_%d.flac" % (i + 1)
-    shutil.copy(a["path"], dst)
-    p = a.get("params") or {}
-    meta = {"file": os.path.basename(dst), "seed": p.get("seed")}
-    for k in ("bpm", "keyscale", "timesignature", "duration", "caption"):
-        if k in p:
-            meta[k] = p[k]
-    out.append(meta)
-json.dump({"success": bool(getattr(res, "success", bool(out))), "error": getattr(res, "error", None),
+import torch
+want = int(job["variations"])
+per = max(1, int(360 // max(1.0, float(job["duration"]))))  # <= 6 min of audio per GPU batch (T4 has 15 GiB)
+out, err, ok = [], None, False
+while len(out) < want:
+    b = min(per, want - len(out))
+    try:
+        res = generate_music(dit, llm, params, GenerationConfig(batch_size=b, audio_format="flac", use_random_seed=True),
+                             save_dir="/tmp/ace_out")
+    except Exception as e:
+        if "out of memory" in str(e).lower() and b > 1:
+            print("GPU memory full with %d at once; retrying one at a time" % b, flush=True)
+            per = 1
+            torch.cuda.empty_cache()
+            continue
+        raise
+    print("success:", getattr(res, "success", None), getattr(res, "error", None), getattr(res, "status_message", None), flush=True)
+    got = getattr(res, "audios", []) or []
+    if not got:
+        err = getattr(res, "error", None) or "the model returned no audio"
+        break
+    ok = True
+    for a in got:
+        dst = "/kaggle/working/beat_%d.flac" % (len(out) + 1)
+        shutil.copy(a["path"], dst)
+        p = a.get("params") or {}
+        meta = {"file": os.path.basename(dst), "seed": p.get("seed")}
+        for k in ("bpm", "keyscale", "timesignature", "duration", "caption"):
+            if k in p:
+                meta[k] = p[k]
+        out.append(meta)
+json.dump({"success": ok and bool(out), "error": err,
            "beats": out}, open("/tmp/gen_result.json", "w"), default=str)
 """
 
@@ -92,7 +110,8 @@ try:
     sh("pip install -q uv")
     if not os.path.isdir(ACE):
         sh("git clone --depth 1 %s %s" % (JOB["repo"], ACE))
-    env = dict(os.environ, ACESTEP_CHECKPOINTS_DIR=os.path.join(ACE, "checkpoints"), UV_LINK_MODE="copy")
+    # MPLBACKEND: Kaggle sets a notebook-only matplotlib backend that crashes ACE-Step's own matplotlib
+    env = dict(os.environ, ACESTEP_CHECKPOINTS_DIR=os.path.join(ACE, "checkpoints"), UV_LINK_MODE="copy", MPLBACKEND="Agg")
     sh("uv sync", cwd=ACE, env=env)
     stage("downloading the model")
     sh("uv run acestep-download", cwd=ACE, env=env)
