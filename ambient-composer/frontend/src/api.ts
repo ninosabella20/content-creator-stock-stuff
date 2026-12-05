@@ -1,4 +1,4 @@
-import type { Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { AppSettings, Beat, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -65,7 +65,31 @@ export const api = {
   renderReport: (id: string, rid: string) => req<Record<string, any>>("GET", `${P(id)}/renders/${rid}/report.json`),
 };
 
+export const beatApi = {
+  settings: () => req<AppSettings>("GET", "/api/settings"),
+  saveKaggle: (username: string, token?: string) => req<AppSettings>("PUT", "/api/settings/kaggle", { username, token }),
+  testKaggle: () => req<{ ok: boolean; username: string }>("POST", "/api/settings/kaggle/test"),
+  list: () => req<BeatListItem[]>("GET", "/api/beats"),
+  create: (name: string) => req<Beat>("POST", "/api/beats", { name }),
+  get: (id: string) => req<Beat>("GET", `/api/beats/${id}`),
+  patch: (id: string, body: Partial<BeatSpec> & { name?: string }) => req<Beat>("PATCH", `/api/beats/${id}`, body),
+  remove: (id: string) => req<{ ok: boolean }>("DELETE", `/api/beats/${id}`),
+  reference: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return req<Beat>("POST", `/api/beats/${id}/reference`, fd);
+  },
+  generate: (id: string) => req<Beat>("POST", `/api/beats/${id}/generate`),
+  feedback: (id: string, body: { text: string; chips: string[]; version?: string | null; regenerate?: boolean }) =>
+    req<Beat>("POST", `/api/beats/${id}/feedback`, body),
+  like: (id: string, vid: string, liked: boolean) => req<Beat>("PATCH", `/api/beats/${id}/versions/${vid}`, { liked }),
+  removeVersion: (id: string, vid: string) => req<Beat>("DELETE", `/api/beats/${id}/versions/${vid}`),
+  toRemix: (id: string, vid: string, project_id?: string) =>
+    req<{ project_id: string }>("POST", `/api/beats/${id}/versions/${vid}/to-remix`, { project_id }),
+};
+
 export const urls = {
+  beatFile: (id: string, vid: string, name: string) => `/api/beats/${id}/versions/${vid}/${name}`,
   cover: (id: string, v?: number) => `${P(id)}/cover.jpg?v=${v ?? 0}`,
   trackPreview: (id: string, tid: string) => `${P(id)}/tracks/${tid}/preview.mp3`,
   trackAudio: (id: string, tid: string, fmt: "mp3" | "wav") => `${P(id)}/tracks/${tid}/audio.${fmt}`,

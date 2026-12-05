@@ -1,4 +1,4 @@
-# Ambient Composer
+# Music Studio
 
 Turns 3–7 recordings from one film, series or game soundtrack into **one continuous cinematic
 ambient composition** (15–120 min, default 60). It is not a playlist or a loop tool: it analyses
@@ -9,6 +9,24 @@ the result with transitions chosen for each junction.
 upload ─► decode (FFmpeg) ─► analysis (librosa) ─► compatibility ─► plan ─► you review/edit/approve
       ─► render (DSP) ─► master (−16 LUFS, −1.2 dBTP) ─► WAV 24-bit + MP3 320 kbps ─► player
 ```
+
+## Beat Maker (new)
+
+Generates **new instrumental beats** from a description – genre, mood, tempo, key, length,
+instruments, free text, or the measured feel of a reference track you drop in (analysed locally;
+only its tempo, key and character are used). Each run makes 1–4 versions; you play them, ♥ the
+ones you like, give feedback (quick chips such as *Slower*, *More bass*, *No piano*, plus free
+text) and regenerate. Versions download as MP3, WAV or FLAC, or go straight into a Remix project.
+
+It runs the open-source **ACE-Step 1.5** model (MIT licence) on a **free GPU in your own Kaggle
+account** – nothing is paid. Set it up once under *Settings*: verify your phone number on Kaggle
+(needed for GPU + internet in notebooks), click *Generate New Token* under *API* at
+kaggle.com/settings, paste it with your username. The app keeps one private notebook called
+"Music Studio Beat Maker" and reuses it; each run takes ~5–15 min, mostly start-up (installing the
+model), and uses part of the ~30 free GPU hours per week. Artist and song names mean nothing to
+the model – describe the sound instead.
+
+## Remix
 
 **Two styles.** **Remix** (default): the real songs at normal speed, chopped into 8–45 s
 phrases and recombined like a DJ set – beat-matched crossfades over whole bars (the incoming song's

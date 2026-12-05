@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { BeatView } from "./components/BeatView";
 import { Dashboard } from "./components/Dashboard";
 import { ProjectView } from "./components/ProjectView";
+import { SettingsPage } from "./components/SettingsPage";
 
-function parseHash(): { pid: string | null; step: string } {
-  const m = location.hash.match(/^#\/p\/([\w-]+)(?:\/(\w+))?/);
-  return m ? { pid: m[1], step: m[2] || "tracks" } : { pid: null, step: "tracks" };
+type Route = { view: "home" } | { view: "project"; pid: string; step: string } | { view: "beat"; bid: string } | { view: "settings" };
+
+function parseHash(): Route {
+  const h = location.hash;
+  let m = h.match(/^#\/p\/([\w-]+)(?:\/(\w+))?/);
+  if (m) return { view: "project", pid: m[1], step: m[2] || "tracks" };
+  m = h.match(/^#\/beats\/([\w-]+)/);
+  if (m) return { view: "beat", bid: m[1] };
+  if (h.startsWith("#/settings")) return { view: "settings" };
+  return { view: "home" };
 }
 
 export function App() {
-  const [route, setRoute] = useState(parseHash);
+  const [route, setRoute] = useState<Route>(parseHash);
   const [ffmpeg, setFfmpeg] = useState(true);
 
   useEffect(() => {
@@ -19,28 +28,33 @@ export function App() {
     return () => window.removeEventListener("hashchange", on);
   }, []);
 
-  const go = useCallback((pid: string | null, step = "tracks") => {
-    location.hash = pid ? `#/p/${pid}/${step}` : "#/";
+  const nav = useCallback((hash: string) => {
+    location.hash = hash;
   }, []);
+  const goProject = useCallback((pid: string | null, step = "tracks") => nav(pid ? `#/p/${pid}/${step}` : "#/"), [nav]);
 
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand" onClick={() => go(null)} aria-label="All projects">
+        <button className="brand" onClick={() => nav("#/")} aria-label="Home">
           <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden>
             <path d="M2 16h4l3-9 4 18 4-14 3 8 3-5h7" fill="none" stroke="currentColor" strokeWidth="2.2"
               strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span>Ambient Composer</span>
+          <span>Music Studio</span>
         </button>
-        <span className="topbar-note">Extended cinematic compositions from your soundtrack recordings</span>
+        <span className="topbar-note">Beat Maker · Remix</span>
+        <button className="btn ghost small topbar-settings" onClick={() => nav("#/settings")}>Settings</button>
         <span className="topbar-version" title="Interface build">v{__BUILD__}</span>
       </header>
       {!ffmpeg && (
         <div className="banner error">FFmpeg was not found on the server. Install it and restart the backend.</div>
       )}
       <main className="main">
-        {route.pid ? <ProjectView key={route.pid} pid={route.pid} step={route.step} go={go} /> : <Dashboard go={go} />}
+        {route.view === "project" && <ProjectView key={route.pid} pid={route.pid} step={route.step} go={goProject} />}
+        {route.view === "beat" && <BeatView key={route.bid} bid={route.bid} go={nav} />}
+        {route.view === "settings" && <SettingsPage go={nav} />}
+        {route.view === "home" && <Dashboard go={nav} />}
       </main>
     </div>
   );

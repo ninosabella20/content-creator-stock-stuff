@@ -1,25 +1,30 @@
 import { useEffect, useState } from "react";
-import { api } from "../api";
-import type { ProjectListItem } from "../types";
+import { api, beatApi } from "../api";
+import type { BeatListItem, ProjectListItem } from "../types";
 
-export function Dashboard({ go }: { go: (pid: string | null, step?: string) => void }) {
-  const [items, setItems] = useState<ProjectListItem[] | null>(null);
-  const [name, setName] = useState("");
+export function Dashboard({ go }: { go: (hash: string) => void }) {
+  const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
+  const [beats, setBeats] = useState<BeatListItem[] | null>(null);
+  const [beatName, setBeatName] = useState("");
+  const [remixName, setRemixName] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  const load = () =>
-    api
-      .projects()
-      .then(setItems)
-      .catch((e) => setErr(String(e.message || e)));
-  useEffect(() => {
-    load();
-  }, []);
+  const load = () => {
+    api.projects().then(setProjects).catch((e) => setErr(String(e.message || e)));
+    beatApi.list().then(setBeats).catch((e) => setErr(String(e.message || e)));
+  };
+  useEffect(load, []);
 
-  const create = async () => {
+  const newBeat = async () => {
     try {
-      const p = await api.createProject(name || "Untitled soundtrack");
-      go(p.id, "tracks");
+      go(`#/beats/${(await beatApi.create(beatName || "Untitled beat")).id}`);
+    } catch (e: any) {
+      setErr(e.message);
+    }
+  };
+  const newRemix = async () => {
+    try {
+      go(`#/p/${(await api.createProject(remixName || "Untitled remix")).id}/tracks`);
     } catch (e: any) {
       setErr(e.message);
     }
@@ -27,62 +32,74 @@ export function Dashboard({ go }: { go: (pid: string | null, step?: string) => v
 
   return (
     <div className="dashboard">
-      <section className="hero">
-        <h1>Recompose a soundtrack into one long, continuous journey.</h1>
-        <p className="lede">
-          Upload three to seven cues from the same film, series or game. The composer studies their keys, tempi,
-          themes and atmosphere, plans an arc with returning themes and seamless transitions, and renders a
-          continuous piece of up to two hours.
-        </p>
-        <div className="create">
-          <input
-            className="input"
-            placeholder="Project name, e.g. “Northern Lights — score”"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && create()}
-            aria-label="Project name"
-          />
-          <button className="btn primary" onClick={create}>
-            New project
-          </button>
+      <section className="tools">
+        <div className="tool-card beat-tool">
+          <div className="tool-kicker">New</div>
+          <h2>Beat Maker</h2>
+          <p className="muted">
+            Describe a vibe — genre, mood, tempo, instruments, or a reference song — and get brand-new instrumental beats. Listen,
+            say what to change, regenerate, download.
+          </p>
+          <div className="create">
+            <input className="input" placeholder="Beat name, e.g. “Late night drive”" value={beatName}
+              onChange={(e) => setBeatName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && newBeat()} aria-label="Beat name" />
+            <button className="btn primary" onClick={newBeat}>New beat</button>
+          </div>
         </div>
-        <ol className="how">
-          <li><b>Upload</b> 3–7 recordings</li>
-          <li><b>Analyse</b> key, tempo, sections, themes</li>
-          <li><b>Plan</b> review and edit the arrangement</li>
-          <li><b>Generate</b> listen and export WAV / MP3</li>
-        </ol>
+        <div className="tool-card">
+          <div className="tool-kicker">Remix</div>
+          <h2>Remix</h2>
+          <p className="muted">
+            Upload 3–7 songs or videos and get one continuous mix: the songs chopped into phrases and blended like a DJ set, 15
+            minutes to 2 hours long.
+          </p>
+          <div className="create">
+            <input className="input" placeholder="Project name" value={remixName}
+              onChange={(e) => setRemixName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && newRemix()} aria-label="Remix project name" />
+            <button className="btn primary" onClick={newRemix}>New remix</button>
+          </div>
+        </div>
       </section>
       {err && <div className="banner error">{err}</div>}
       <section>
-        <h2 className="section-title">Projects</h2>
-        {items === null ? (
-          <p className="muted">Loading…</p>
-        ) : items.length === 0 ? (
-          <p className="muted">No projects yet.</p>
-        ) : (
+        <h2 className="section-title">Your beats</h2>
+        {beats === null ? <p className="muted">Loading…</p> : beats.length === 0 ? <p className="muted">No beats yet.</p> : (
           <div className="project-grid">
-            {items.map((p) => (
+            {beats.map((b) => (
+              <div key={b.id} className="card project-card">
+                <button className="project-open" onClick={() => go(`#/beats/${b.id}`)}>
+                  <span className="project-name">{b.name}</span>
+                  <span className="muted small">{b.genres.join(", ") || "—"} · {b.versions} version{b.versions === 1 ? "" : "s"}</span>
+                  <span className="muted small">Updated {new Date((b.updated || b.created) * 1000).toLocaleString()}</span>
+                </button>
+                <button className="btn ghost small danger" onClick={async () => {
+                  if (!confirm(`Delete “${b.name}” and all its versions?`)) return;
+                  await beatApi.remove(b.id);
+                  load();
+                }}>Delete</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <section>
+        <h2 className="section-title">Your remixes</h2>
+        {projects === null ? <p className="muted">Loading…</p> : projects.length === 0 ? <p className="muted">No remix projects yet.</p> : (
+          <div className="project-grid">
+            {projects.map((p) => (
               <div key={p.id} className="card project-card">
-                <button className="project-open" onClick={() => go(p.id, "tracks")}>
+                <button className="project-open" onClick={() => go(`#/p/${p.id}/tracks`)}>
                   <span className="project-name">{p.name}</span>
                   <span className="muted small">
-                    {p.tracks} recording{p.tracks === 1 ? "" : "s"} · {p.duration_min} min target ·{" "}
-                    {p.renders} render{p.renders === 1 ? "" : "s"}
+                    {p.tracks} recording{p.tracks === 1 ? "" : "s"} · {p.duration_min} min target · {p.renders} render{p.renders === 1 ? "" : "s"}
                   </span>
                   <span className="muted small">Updated {new Date((p.updated || p.created) * 1000).toLocaleString()}</span>
                 </button>
-                <button
-                  className="btn ghost small danger"
-                  onClick={async () => {
-                    if (!confirm(`Delete “${p.name}” and all its files?`)) return;
-                    await api.deleteProject(p.id);
-                    load();
-                  }}
-                >
-                  Delete
-                </button>
+                <button className="btn ghost small danger" onClick={async () => {
+                  if (!confirm(`Delete “${p.name}” and all its files?`)) return;
+                  await api.deleteProject(p.id);
+                  load();
+                }}>Delete</button>
               </div>
             ))}
           </div>

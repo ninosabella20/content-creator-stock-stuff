@@ -11,5 +11,8 @@ soundfile>=0.12
 soxr>=0.3
 pyloudnorm>=0.1.1
 requests>=2.31
+# Beat Maker: runs ACE-Step on your free Kaggle GPU (six is a missing dependency of kaggle 2.x)
+kaggle>=2.0
+six>=1.16
 # Optional, large: local stem separation (pulls PyTorch)
 # demucs

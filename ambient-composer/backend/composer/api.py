@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 import time
 
-from . import audio_io, jobs, providers, service, store, tagging
+from . import audio_io, beats, jobs, providers, service, store, tagging
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -314,6 +314,164 @@ def render_file(pid: str, rid: str, name: str, download: int = 0):
             raise service.UserError(str(e)) from e
     fname = f"{stem} - ambient {mins} min{Path(name).suffix}" if download else None
     return FileResponse(f, media_type=RENDER_FILES[name], filename=fname)
+
+
+# -------------------------------------------------------------- settings
+@app.get("/api/settings")
+def get_settings():
+    return beats.public_settings()
+
+
+@app.put("/api/settings/kaggle")
+def put_kaggle(body: dict = Body(...)):
+    if not str(body.get("username", "")).strip():
+        raise service.UserError("Enter your Kaggle username.")
+    return beats.save_kaggle(str(body["username"]), body.get("token") or None)
+
+
+@app.post("/api/settings/kaggle/test")
+def test_kaggle():
+    return beats.test_connection()
+
+
+# ------------------------------------------------------------ beat maker
+def _beat(bid: str) -> dict:
+    try:
+        return beats.load(bid)
+    except KeyError:
+        raise HTTPException(404, "Beat not found")
+
+
+@app.get("/api/beats")
+def list_beats():
+    return beats.list_beats()
+
+
+@app.post("/api/beats")
+def create_beat(body: dict = Body(default={})):
+    return beats.view(beats.create(body.get("name") or "")["id"])
+
+
+@app.get("/api/beats/{bid}")
+def get_beat(bid: str):
+    _beat(bid)
+    return beats.view(bid)
+
+
+@app.patch("/api/beats/{bid}")
+def patch_beat(bid: str, body: dict = Body(...)):
+    _beat(bid)
+    beats.set_spec(bid, body)
+    return beats.view(bid)
+
+
+@app.delete("/api/beats/{bid}")
+def delete_beat(bid: str):
+    _beat(bid)
+    beats.delete(bid)
+    return {"ok": True}
+
+
+@app.post("/api/beats/{bid}/reference")
+def beat_reference(bid: str, file: UploadFile = File(...)):
+    _beat(bid)
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    tmp = _save_upload(file)
+    try:
+        beats.set_reference(bid, file.filename or "reference", tmp)
+    except ValueError as e:
+        raise service.UserError(str(e)) from e
+    finally:
+        tmp.unlink(missing_ok=True)
+    return beats.view(bid)
+
+
+@app.post("/api/beats/{bid}/generate")
+def beat_generate(bid: str):
+    _beat(bid)
+    beats.start_generate(bid)
+    return beats.view(bid)
+
+
+@app.post("/api/beats/{bid}/feedback")
+def beat_feedback(bid: str, body: dict = Body(...)):
+    _beat(bid)
+    beats.apply_feedback(bid, str(body.get("text", "")), list(body.get("chips", [])), body.get("version"))
+    if body.get("regenerate"):
+        beats.start_generate(bid)
+    return beats.view(bid)
+
+
+@app.patch("/api/beats/{bid}/versions/{vid}")
+def beat_version(bid: str, vid: str, body: dict = Body(...)):
+    _beat(bid)
+    if "liked" in body:
+        beats.set_liked(bid, vid, bool(body["liked"]))
+    return beats.view(bid)
+
+
+@app.delete("/api/beats/{bid}/versions/{vid}")
+def beat_version_delete(bid: str, vid: str):
+    _beat(bid)
+    beats.delete_version(bid, vid)
+    return beats.view(bid)
+
+
+@app.get("/api/beats/{bid}/versions/{vid}/{name}")
+def beat_file(bid: str, vid: str, name: str):
+    d = _beat(bid)
+    v = next((x for x in d["versions"] if x["id"] == vid), None)
+    if not v:
+        raise HTTPException(404, "Not found")
+    try:
+        if name == "preview.mp3":
+            return FileResponse(beats.version_file(bid, vid, "preview.mp3"), media_type="audio/mpeg")
+        if name == "peaks.json":
+            return FileResponse(beats.version_file(bid, vid, "peaks.json"), media_type="application/json")
+    except KeyError:
+        raise HTTPException(404, "Not found")
+    fmt = name.rsplit(".", 1)[-1]
+    if name not in ("beat.mp3", "beat.wav", "beat.flac"):
+        raise HTTPException(404, "Not found")
+    src = beats.version_file(bid, vid, "beat.flac")
+    stem = "".join(c if c.isalnum() or c in " -_" else "_" for c in d["name"]).strip() or "beat"
+    fname = f"{stem} v{v.get('number', 1)}.{fmt}"
+    if fmt == "flac":
+        out = tagging.tagged(src, "flac", src.parent / "tagged", None, {"title": f"{d['name']} v{v.get('number', 1)}"})
+        return FileResponse(out, media_type="audio/flac", filename=fname)
+    out = src.parent / f"beat.{fmt}"
+    if not out.exists():
+        x = audio_io.decode(src)
+        if fmt == "mp3":
+            audio_io.encode_mp3(x, out, "320k")
+        else:
+            audio_io.encode_audio(x, out, "wav")
+    if fmt == "mp3":
+        out = tagging.tagged(out, "mp3", src.parent / "tagged", None, {"title": f"{d['name']} v{v.get('number', 1)}"})
+    return FileResponse(out, media_type="audio/mpeg" if fmt == "mp3" else "audio/wav", filename=fname)
+
+
+@app.post("/api/beats/{bid}/versions/{vid}/to-remix")
+def beat_to_remix(bid: str, vid: str, body: dict = Body(...)):
+    """Add a generated beat as a recording to a Remix project."""
+    d = _beat(bid)
+    v = next((x for x in d["versions"] if x["id"] == vid), None)
+    if not v:
+        raise HTTPException(404, "Not found")
+    pid = body.get("project_id")
+    if not pid:
+        pid = store.create(f"Remix of {d['name']}")["id"]
+    _project(pid)
+    import shutil as _sh
+    import tempfile as _tf
+    fd, tmp = _tf.mkstemp(suffix=".flac", dir=store.ROOT)
+    os.close(fd)
+    _sh.copy(beats.version_file(bid, vid, "beat.flac"), tmp)
+    try:
+        service.add_track(pid, f"{d['name']} v{v.get('number', 1)}.flac", Path(tmp))
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    return {"project_id": pid}
 
 
 @app.get("/api/jobs/{jid}")

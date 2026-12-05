@@ -28,20 +28,9 @@ export function SettingsPanel({ settings: s, tracks, providers, onChange, onGene
 }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onChange({ ...s, [k]: v });
   const ext = providers.find((p) => p.kind === "extension");
-  const remix = s.mode !== "ambient";
+  const remix = true; // the Ambient style is retired from the interface
   return (
     <div className="card settings">
-      <div className="mode-pick" role="radiogroup" aria-label="Style">
-        <button role="radio" aria-checked={remix} className={"mode-card" + (remix ? " on" : "")} onClick={() => set("mode", "remix")}>
-          <b>Remix</b>
-          <span>The real songs at normal speed, chopped into phrases and blended like a DJ set: beat-matched mixes,
-            loops, filter builds, echo-outs. Recognisable throughout.</span>
-        </button>
-        <button role="radio" aria-checked={!remix} className={"mode-card" + (!remix ? " on" : "")} onClick={() => set("mode", "ambient")}>
-          <b>Ambient</b>
-          <span>Longer passages joined by slow, stretched atmospheric textures. Dreamier, less recognisable.</span>
-        </button>
-      </div>
       <div className="settings-grid">
         <Seg label="Duration" hint="Length of the finished piece" value={s.duration_min}
           options={DURATIONS.map((d) => [d, `${d} min`] as [number, string])} onChange={(v) => set("duration_min", v)} />

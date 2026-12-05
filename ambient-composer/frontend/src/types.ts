@@ -286,3 +286,56 @@ export interface Compatibility {
     avoid?: boolean;
   }[];
 }
+
+export interface BeatSpec {
+  genres: string[];
+  moods: string[];
+  bpm: number | null;
+  key: string;
+  duration: number;
+  instruments: string;
+  description: string;
+  variations: number;
+}
+
+export interface BeatVersion {
+  id: string;
+  number: number;
+  created: number;
+  caption: string;
+  seed: number | null;
+  bpm: number | null;
+  key: string | null;
+  duration: number;
+  liked: boolean;
+  feedback: string | null;
+  engine: string;
+}
+
+export interface Beat {
+  id: string;
+  name: string;
+  created: number;
+  updated: number;
+  spec: BeatSpec;
+  feedback: { time: number; text: string; chips: string[]; version: string | null }[];
+  versions: BeatVersion[];
+  reference: null | { filename: string; bpm: number | null; key: string; timbre: string; moods: string[]; energy: number };
+  job?: Job;
+  last_job?: { id: string; caption?: string; log?: string };
+  caption_preview: string;
+  options: { genres: string[]; moods: string[]; quick_feedback: string[] };
+}
+
+export interface BeatListItem {
+  id: string;
+  name: string;
+  created: number;
+  updated: number;
+  versions: number;
+  genres: string[];
+}
+
+export interface AppSettings {
+  kaggle: { username: string; has_token: boolean; token_source: string | null };
+}

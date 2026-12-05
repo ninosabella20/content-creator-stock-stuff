@@ -204,6 +204,7 @@ def summarize_track_analysis(a: dict, info: dict) -> dict:
 def generate_plan(pid: str, settings: dict | None = None) -> dict:
     an, info, d = analyses_for(pid)
     s = planner.merge_settings({**d["settings"], **(settings or {})})
+    s["mode"] = "remix"  # the Ambient style is retired from the app
     if s.get("use_ai_extension") and providers.get("extension") is None:
         s["use_ai_extension"] = False  # no provider configured: plain DSP
     if len([t for t in d["tracks"] if t["id"] not in s["excluded_tracks"]]) < 1:
