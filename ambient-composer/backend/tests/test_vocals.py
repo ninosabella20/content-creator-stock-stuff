@@ -85,7 +85,7 @@ def test_api_flow(data_dir, tmp_path, monkeypatch):
     monkeypatch.setattr(separation, "engine_installed", lambda q: True)
     c = TestClient(app)
     src = tmp_path / "My Song.wav"
-    x = _wav(src)
+    x = _wav(src, 7.37)
     with open(src, "rb") as f:
         r = c.post("/api/vocals", files=[("files", ("My Song.wav", f, "audio/wav"))], data={"quality": "fast"})
     assert r.status_code == 200, r.text
@@ -97,12 +97,13 @@ def test_api_flow(data_dir, tmp_path, monkeypatch):
 
     lst = c.get("/api/vocals").json()
     assert [s["id"] for s in lst["songs"]] == [sid] and set(lst["engines"]) == {"best", "fast"}
+    assert lst["speed"]["fast"]["ratio"] > 0
 
     # stems add back up to the original; downloads have the right names and formats
     inst = audio_io.decode(vocal_remover.stem_file(sid, "instrumental", "flac"))
     voc = audio_io.decode(vocal_remover.stem_file(sid, "vocals", "flac"))
-    n = min(len(inst), len(x))
-    assert np.abs(inst[:n] + voc[:n] - x[:n]).max() < 1e-3
+    assert len(inst) == len(voc) == len(x)  # exactly the uploaded length, nothing cut or padded
+    assert np.abs(inst + voc - x).max() < 1e-3
     assert len(c.get(f"/api/vocals/{sid}/stems/vocals.json").json()) == 1200
     for fmt in ("mp3", "wav", "flac"):
         r = c.get(f"/api/vocals/{sid}/download/instrumental.{fmt}")

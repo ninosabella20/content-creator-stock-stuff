@@ -105,6 +105,7 @@ def _separate_job(progress, sid: str, quality: str) -> dict:
     progress(0.0, "Starting")
     t0 = time.time()
     update(sid, lambda d: d.update(status="processing"))
+    had_model = separation.model_ready(quality)
     try:
         x = audio_io.decode(sdir / "original.flac")
         used = quality if separation.engine_installed(quality) else separation.default_quality()
@@ -119,6 +120,8 @@ def _separate_job(progress, sid: str, quality: str) -> dict:
         update(sid, lambda d: d.update(status="error", error=f"Unexpected error: {e}"))
         raise
     secs = round(time.time() - t0, 1)
+    if had_model and used == quality and len(x) > audio_io.SR * 10:
+        _record_speed(used, secs / (len(x) / audio_io.SR))
 
     def done(d):
         d.update(status="done", quality=used, seconds=secs, error=None,
@@ -227,5 +230,23 @@ def to_remix(sid: str, stem: str, project_id: str | None) -> str:
     return pid
 
 
+# Processing time per second of audio, used for estimates until this computer has measured its own.
+# fast: measured ~0.8 on 4 CPU cores; best: a guess for an Apple GPU (it is ~6 on a CPU).
+DEFAULT_SPEED = {"fast": 0.9, "best": 2.0}
+
+
+def _record_speed(quality: str, ratio: float) -> None:
+    p = root() / "speed.json"
+    sp = store.read_json(p, {}) or {}
+    old = sp.get(quality)
+    sp[quality] = round(ratio if old is None else 0.5 * old + 0.5 * ratio, 3)  # smooth over songs
+    store.save_json(p, sp)
+
+
+def speeds() -> dict:
+    measured = store.read_json(root() / "speed.json", {}) or {}
+    return {q: {"ratio": measured.get(q, DEFAULT_SPEED[q]), "measured": q in measured} for q in DEFAULT_SPEED}
+
+
 def engines() -> dict:
-    return {"engines": separation.status(), "default_quality": separation.default_quality()}
+    return {"engines": separation.status(), "default_quality": separation.default_quality(), "speed": speeds()}

@@ -67,9 +67,8 @@ export function VocalsView({ go }: { go: (hash: string) => void }) {
             ))}
           </div>
           <span className="muted small grow">
-            {q === "best"
-              ? "Cleanest result (BS-RoFormer). A 3-minute song takes a few minutes on the Mac's GPU."
-              : "About 2–3 minutes per 3-minute song, with slightly more voice left in loud choruses (MDX-Net)."}
+            {q === "best" ? "Cleanest result (BS-RoFormer)." : "Quicker, with slightly more voice left in loud choruses (MDX-Net)."}
+            {" "}You get back exactly the length you upload. Processing takes {data ? speedText(data.speed[q]) : "…"}.
             {eng && !eng[q].downloaded && ` First use downloads the model once (${eng[q].size_mb} MB).`}
             {eng && !eng.best.installed && " Best needs PyTorch: restart the app with the start icon to install it."}
           </span>
@@ -92,7 +91,7 @@ export function VocalsView({ go }: { go: (hash: string) => void }) {
       {data === null ? <p className="muted">Loading…</p> : data.songs.length === 0 ? (
         <p className="muted">No songs yet.</p>
       ) : (
-        data.songs.map((s) => <SongCard key={s.id} song={s} setSong={setSong} reload={load} go={go} />)
+        data.songs.map((s) => <SongCard key={s.id} song={s} setSong={setSong} reload={load} go={go} speed={data.speed} />)
       )}
       {eng && (
         <p className="muted small">
@@ -104,7 +103,22 @@ export function VocalsView({ go }: { go: (hash: string) => void }) {
   );
 }
 
-function SongCard({ song, setSong, reload, go }: { song: Song; setSong: (s: Song) => void; reload: () => void; go: (h: string) => void }) {
+function speedText(s: { ratio: number; measured: boolean }): string {
+  const r = s.ratio < 1.15 ? "about as long as the clip" : `about ${s.ratio < 3 ? s.ratio.toFixed(1) : Math.round(s.ratio)}× the clip's length`;
+  return s.measured ? `${r} on this Mac` : `${r} (estimate until your first song is done)`;
+}
+
+function timeLeft(song: Song, ratio: number): string {
+  const j = song.job;
+  const est = song.duration * ratio;
+  if (!j || j.status === "queued" || !j.started) return `about ${fmtTime(est)} once it starts`;
+  const el = Date.now() / 1000 - j.started;
+  const p = j.progress;
+  const left = p > 0.15 ? (el * (1 - p)) / p : Math.max(0, est - el);
+  return left < 5 ? "almost done" : `about ${fmtTime(left)} left`;
+}
+
+function SongCard({ song, setSong, reload, go, speed }: { song: Song; setSong: (s: Song) => void; reload: () => void; go: (h: string) => void; speed: VocalsList["speed"] }) {
   const player = usePlayer();
   const done = song.status === "done";
   const [stem, setStem] = useState<SongStem>(done ? "instrumental" : "original");
@@ -176,6 +190,7 @@ function SongCard({ song, setSong, reload, go }: { song: Song; setSong: (s: Song
           <div className="job-top">
             <span className="spinner" />
             <span>{!song.job || song.job.status === "queued" ? "Waiting for the song before it" : song.job.message}</span>
+            <span className="muted small">{timeLeft(song, speed[song.requested_quality || "best"].ratio)}</span>
             <span className="muted mono">{Math.round((song.job?.progress || 0) * 100)}%</span>
           </div>
           <div className="progress"><span style={{ width: `${Math.max(2, (song.job?.progress || 0) * 100)}%` }} /></div>

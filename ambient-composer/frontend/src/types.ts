@@ -206,6 +206,7 @@ export interface Job {
   progress: number;
   message: string;
   error: string | null;
+  started?: number;
 }
 
 export interface RenderInfo {
@@ -386,4 +387,5 @@ export interface VocalsList {
   songs: Song[];
   engines: { best: SeparationEngine; fast: SeparationEngine };
   default_quality: "best" | "fast";
+  speed: Record<"best" | "fast", { ratio: number; measured: boolean }>;
 }
