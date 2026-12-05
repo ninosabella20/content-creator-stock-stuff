@@ -48,28 +48,43 @@ uv run --python 3.12 acestep-download --model acestep-5Hz-lm-0.6B || echo "    (
 echo "    done in $(( $(date +%s) - T0 )) s"
 
 cat > "$DIR/ms_local_test.py" <<'PY'
+"""One generation in a fresh process. argv[1]: 'lean' (one PyTorch copy of the music model)
+or 'fast' (also the MLX copy). Models load in float16 instead of ACE-Step's float32 default
+on Macs, which halves memory."""
 import os, resource, shutil, sys, time, traceback
 os.environ.setdefault("ACESTEP_LM_BACKEND", "mlx")
+mode = sys.argv[1] if len(sys.argv) > 1 else "lean"
 root = os.getcwd()
 t_start = time.time()
 def peak_gb():
     return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 ** 3  # bytes on macOS
 try:
+    import numpy as np
+    import torch
     from acestep.handler import AceStepHandler
     from acestep.llm_inference import LLMHandler
     from acestep.inference import GenerationParams, GenerationConfig, generate_music
-    import torch
+    orig = AceStepHandler._load_main_model_from_checkpoint
+    def half_precision(self, *a, **k):
+        if str(getattr(self, "device", "")) == "mps":
+            self.dtype = torch.float16
+        return orig(self, *a, **k)
+    AceStepHandler._load_main_model_from_checkpoint = half_precision
     device = "mps" if torch.backends.mps.is_available() else "cpu"
-    print("device:", device, "| torch", torch.__version__, flush=True)
+    print(f"[{mode}] device: {device} | torch {torch.__version__}", flush=True)
     t = time.time()
     dit = AceStepHandler()
-    print("DiT init:", dit.initialize_service(project_root=root, config_path="acestep-v15-turbo", device=device), flush=True)
-    print(f"  DiT loaded in {time.time() - t:.0f}s, peak memory {peak_gb():.1f} GB", flush=True)
+    msg, ok = dit.initialize_service(project_root=root, config_path="acestep-v15-turbo", device=device,
+                                     use_mlx_dit=(mode == "fast"))
+    print(f"[{mode}] music model init ok={ok} in {time.time() - t:.0f}s, peak {peak_gb():.1f} GB", flush=True)
+    if not ok:
+        print(msg[:600])
+        raise SystemExit(2)
     t = time.time()
     llm = LLMHandler()
-    print("LM init:", llm.initialize(checkpoint_dir=os.path.join(root, "checkpoints"),
-                                     lm_model_path="acestep-5Hz-lm-0.6B", backend="mlx", device=device), flush=True)
-    print(f"  planner loaded in {time.time() - t:.0f}s, peak memory {peak_gb():.1f} GB", flush=True)
+    msg, ok = llm.initialize(checkpoint_dir=os.path.join(root, "checkpoints"),
+                             lm_model_path="acestep-5Hz-lm-0.6B", backend="mlx", device=device)
+    print(f"[{mode}] planner init ok={ok} in {time.time() - t:.0f}s, peak {peak_gb():.1f} GB", flush=True)
     params = GenerationParams(task_type="text2music",
                               caption="Instrumental lo-fi hip hop beat, chill and warm, Rhodes piano, deep bass, "
                                       "crisp laid-back drums, 85 BPM. No vocals, studio quality, clean mix.",
@@ -77,27 +92,39 @@ try:
                               inference_steps=8, shift=3.0, seed=42, thinking=True)
     config = GenerationConfig(batch_size=1, audio_format="wav", use_random_seed=False)
     t = time.time()
-    res = generate_music(dit, llm, params, config, save_dir=os.path.join(root, "ms_test_out"))
+    res = generate_music(dit, llm, params, config, save_dir=os.path.join(root, "ms_test_out_" + mode))
     gen_s = time.time() - t
-    print("success:", getattr(res, "success", None), "| error:", getattr(res, "error", None), flush=True)
     audios = getattr(res, "audios", None) or []
-    out = None
+    out, level = None, None
     if audios:
-        out = os.path.expanduser("~/Desktop/music_studio_test_beat.wav")
-        shutil.copy(audios[0]["path"], out)
-    print("\n=== RESULT ===")
+        a = audios[0]
+        x = a.get("tensor")
+        if x is not None:
+            x = np.asarray(x.float().numpy() if hasattr(x, "float") else x)
+            level = (float(np.sqrt(np.mean(x ** 2))), float(np.abs(x).max()), bool(np.isnan(x).any()))
+        out = os.path.expanduser(f"~/Desktop/music_studio_test_{mode}.wav")
+        shutil.copy(a["path"], out)
+    print(f"\n=== RESULT [{mode}] ===")
+    print("success:", getattr(res, "success", None), "| error:", getattr(res, "error", None))
     print(f"generation time for a 30 s beat: {gen_s:.0f} s")
     print(f"total time incl. loading: {time.time() - t_start:.0f} s")
     print(f"peak memory of the process: {peak_gb():.1f} GB")
+    if level:
+        print(f"audio level: rms {level[0]:.4f}, peak {level[1]:.3f}, contains NaN: {level[2]}"
+              + ("  <-- SILENT/BROKEN" if level[0] < 1e-4 or level[2] else ""))
     print("saved:", out or "NOTHING (no audio returned)")
+except SystemExit:
+    raise
 except Exception:
-    print("\n=== RESULT ===\nFAILED after", f"{time.time() - t_start:.0f}s", "| peak memory", f"{peak_gb():.1f} GB")
+    print(f"\n=== RESULT [{mode}] ===\nFAILED after {time.time() - t_start:.0f}s | peak memory {peak_gb():.1f} GB")
     traceback.print_exc()
     sys.exit(1)
 PY
 
-say "Generating one 30-second test beat (watch: the Mac may get slow)"
-sysctl vm.swapusage
-uv run --python 3.12 python ms_local_test.py || fail "Generation failed (details above)."
-echo; sysctl vm.swapusage
-say "Done. Listen to music_studio_test_beat.wav on your Desktop, and send me the RESULT lines above."
+for MODE in lean fast; do
+  say "Generating one 30-second test beat [$MODE] (the Mac may get slow; close other apps)"
+  sysctl vm.swapusage
+  uv run --python 3.12 python ms_local_test.py "$MODE" || echo "    [$MODE] did not succeed (see above)"
+  sysctl vm.swapusage
+done
+say "Done. Listen to music_studio_test_lean.wav / music_studio_test_fast.wav on your Desktop and send me both RESULT blocks."
