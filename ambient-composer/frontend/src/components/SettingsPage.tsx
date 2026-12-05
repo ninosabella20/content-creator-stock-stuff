@@ -59,10 +59,22 @@ export function SettingsPage({ go }: { go: (hash: string) => void }) {
           </button>
           {msg && <span className={msg.kind === "ok" ? "ok-text" : "err-text"}>{msg.text}</span>}
         </div>
+        <h3>One-time: let the Kaggle tab use your token</h3>
         <p className="muted small">
-          The token is stored only on this Mac (in the app's data folder) and is used only to talk to Kaggle. The app creates one
-          private notebook in your account called “Music Studio Beat Maker” and reuses it for every run; it uses part of your weekly
-          free GPU hours (about 30 per week).
+          The Beat Maker opens a Kaggle notebook called “Music Studio Live” in your browser; you click <b>Run All</b> and it
+          makes beats while the tab is open. That notebook needs your token too, stored safely as a Kaggle Secret:
+        </p>
+        <ol className="how-to">
+          <li>Open the Beat Maker once so the app creates the notebook (a Kaggle tab opens).</li>
+          <li>In that Kaggle tab: <b>Add-ons → Secrets → + Add Secret</b>. Label: <code>KAGGLE_API_TOKEN</code>, value: the
+            same token as above. Save, and make sure the switch next to it is <b>on</b> for this notebook.</li>
+          <li>Click <b>Run All</b>. From now on, opening the Beat Maker opens the tab; you just click Run All.</li>
+        </ol>
+        <p className="muted small">
+          The token is stored only on this Mac (in the app's data folder) and is used only to talk to Kaggle. The app keeps a
+          private notebook (“Music Studio Live”) and two private datasets (“Music Studio Jobs” / “Results”) in your account.
+          Sessions use your free weekly GPU hours (about 30 per week) only while the Kaggle tab runs, and stop by themselves after
+          25 minutes without new beats.
         </p>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, beatApi, urls } from "../api";
+import { api, beatApi, ensureLiveSession, liveApi, urls } from "../api";
 import { usePlayer } from "../player";
-import type { AppSettings, Beat, BeatVersion, ProjectListItem } from "../types";
+import type { AppSettings, Beat, BeatVersion, LiveSession, ProjectListItem } from "../types";
 import { fmtTime } from "../util";
 import { JobBar } from "./JobBar";
 import { Waveform } from "./Waveform";
@@ -85,6 +85,8 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
         </div>
         <button className="btn ghost" onClick={() => go("#/")}>← All projects</button>
       </header>
+
+      {configured && <LiveStrip />}
 
       {!configured && settings && (
         <div className="banner warn">
@@ -304,6 +306,61 @@ function VersionCard({ beat, v, setBeat, go }: { beat: Beat; v: BeatVersion; set
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+const STAGE_TEXT: Record<string, string> = {
+  "waiting for Run All": "Waiting for you to click Run All in the Kaggle tab",
+  "not started": "Waiting for you to click Run All in the Kaggle tab",
+  starting: "Kaggle tab started",
+  "installing the music model": "Setting up the music model on Kaggle (about 10 min, once per session)",
+  "loading the model": "Loading the music model on Kaggle",
+  ready: "Kaggle session ready: beats take about 1–3 minutes",
+  generating: "Generating on Kaggle",
+  stopped: "Kaggle session stopped",
+  failed: "Kaggle session failed",
+};
+
+function LiveStrip() {
+  const [live, setLive] = useState<LiveSession | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const tick = () => liveApi.status(true).then((s) => alive && setLive(s)).catch(() => undefined);
+    tick();
+    const t = window.setInterval(tick, 20000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, []);
+  if (!live) return null;
+  if (!live.active)
+    return (
+      <div className="card live-strip">
+        <span className="live-dot off" />
+        <span>No Kaggle session running. Start one to get the music model warmed up while you describe your beat.</span>
+        <button className="btn small primary" disabled={busy} onClick={async () => {
+          setBusy(true); setErr(null);
+          try { setLive(await ensureLiveSession()); } catch (e: any) { setErr(e.message); }
+          setBusy(false);
+        }}>Start Kaggle session</button>
+        {err && <span className="err-text small">{err}</span>}
+      </div>
+    );
+  const stage = live.stage || "waiting for Run All";
+  return (
+    <div className="card live-strip">
+      <span className={"live-dot " + (live.ready ? "on" : stage === "failed" ? "bad" : "warm")} />
+      <span>
+        <b>{STAGE_TEXT[stage] ?? `Kaggle: ${stage}`}</b>
+        {live.error && <span className="err-text small"> · {live.error}</span>}
+        {live.hint && <div className="warn-text small">{live.hint}</div>}
+      </span>
+      <span className="grow" />
+      {live.url && <a className="btn small" href={live.url} target="music-studio-kaggle" rel="noreferrer">Open Kaggle tab</a>}
+      <button className="btn ghost small danger" onClick={async () => {
+        if (confirm("Stop the Kaggle session? The Kaggle tab stops serving beats; you can start a new one any time.")) setLive(await liveApi.stop());
+      }}>Stop session</button>
     </div>
   );
 }

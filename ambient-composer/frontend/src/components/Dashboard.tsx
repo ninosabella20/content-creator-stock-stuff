@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, beatApi } from "../api";
+import { api, beatApi, ensureLiveSession } from "../api";
 import type { BeatListItem, ProjectListItem } from "../types";
 
 export function Dashboard({ go }: { go: (hash: string) => void }) {
@@ -15,9 +15,15 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
   };
   useEffect(load, []);
 
+  const openBeat = (id: string) => {
+    ensureLiveSession().catch((e) => setErr(`Kaggle session: ${e.message}`));
+    go(`#/beats/${id}`);
+  };
   const newBeat = async () => {
     try {
+      const live = ensureLiveSession().catch((e) => setErr(`Kaggle session: ${e.message}`));
       go(`#/beats/${(await beatApi.create(beatName || "Untitled beat")).id}`);
+      await live;
     } catch (e: any) {
       setErr(e.message);
     }
@@ -67,7 +73,7 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
           <div className="project-grid">
             {beats.map((b) => (
               <div key={b.id} className="card project-card">
-                <button className="project-open" onClick={() => go(`#/beats/${b.id}`)}>
+                <button className="project-open" onClick={() => openBeat(b.id)}>
                   <span className="project-name">{b.name}</span>
                   <span className="muted small">{b.genres.join(", ") || "—"} · {b.versions} version{b.versions === 1 ? "" : "s"}</span>
                   <span className="muted small">Updated {new Date((b.updated || b.created) * 1000).toLocaleString()}</span>

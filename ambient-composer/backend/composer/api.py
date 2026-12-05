@@ -342,6 +342,21 @@ def _beat(bid: str) -> dict:
         raise HTTPException(404, "Beat not found")
 
 
+@app.post("/api/live/start")
+def live_start():
+    return beats.live_start()
+
+
+@app.get("/api/live")
+def live_status(refresh: int = 0):
+    return beats.live_view(refresh=bool(refresh))
+
+
+@app.post("/api/live/stop")
+def live_stop():
+    return beats.live_stop()
+
+
 @app.get("/api/beats")
 def list_beats():
     return beats.list_beats()

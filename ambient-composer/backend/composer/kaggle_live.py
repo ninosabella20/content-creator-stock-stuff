@@ -1,0 +1,395 @@
+"""Live Kaggle session for the Beat Maker.
+
+Background ("commit") runs on Kaggle can queue for a long time, while interactive
+sessions start in about a minute. Kaggle doesn't let apps start interactive sessions,
+so the app prepares a notebook and opens it; the user clicks Run All once. The
+notebook then installs ACE-Step, loads the model once and keeps serving jobs.
+
+The app and the notebook talk through two private Kaggle datasets in the user's
+account (no tunnels, nothing exposed):
+
+* ``music-studio-jobs``    – written by the app: ``jobs.json`` {session, stop, jobs[]}
+* ``music-studio-results`` – written by the notebook: ``status.json`` plus finished
+  beats as flat files ``<job_id>__beat_<n>.flac`` and ``<job_id>__result.json``.
+
+The notebook needs the user's Kaggle token as a Kaggle Secret named
+``KAGGLE_API_TOKEN`` (one-time setup) to read/write those datasets.
+"""
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from . import store
+
+NOTEBOOK_SLUG = "music-studio-live"
+JOBS_SLUG = "music-studio-jobs"
+RESULTS_SLUG = "music-studio-results"
+IDLE_EXIT_MIN = 25  # the notebook stops itself after this long without jobs
+_lock = threading.Lock()
+
+WORKER = r'''
+# Music Studio - live Beat Maker session. Started from the Music Studio app.
+# Keep this tab open while you make beats; it stops by itself after __IDLE__ min without jobs.
+import json, os, shutil, subprocess, sys, time, traceback, glob
+
+USER = "__USER__"
+JOBS = f"{USER}/__JOBS__"
+RESULTS = f"{USER}/__RESULTS__"
+IDLE_EXIT = __IDLE__ * 60
+ACE = "/tmp/ace"
+OUT = "/tmp/ms_results"
+LOG = open("/kaggle/working/live_log.txt", "a", buffering=1)
+
+
+def log(*a):
+    msg = " ".join(str(x) for x in a)
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+    LOG.write(time.strftime("%H:%M:%S ") + msg + "\n")
+
+
+def sh(cmd, cwd=None, env=None, check=True):
+    r = subprocess.run(cmd, shell=True, cwd=cwd, env=env, stdout=LOG, stderr=subprocess.STDOUT)
+    if check and r.returncode != 0:
+        raise RuntimeError("command failed (%s): %s" % (r.returncode, cmd))
+    return r.returncode
+
+
+# ---- 1. credentials for the private datasets (Kaggle Secret)
+try:
+    from kaggle_secrets import UserSecretsClient
+    os.environ["KAGGLE_API_TOKEN"] = UserSecretsClient().get_secret("KAGGLE_API_TOKEN")
+except Exception as e:
+    print("\n" + "!" * 70)
+    print("Music Studio needs your Kaggle token as a Secret (one-time setup):")
+    print("  Add-ons -> Secrets -> + Add Secret: label KAGGLE_API_TOKEN, value = your token,")
+    print("  tick it to attach it to this notebook, then click Run All again.")
+    print("!" * 70)
+    raise SystemExit(f"Missing secret: {e}")
+sh("pip install -q -U kaggle six")
+os.makedirs(OUT, exist_ok=True)
+
+meta = {"title": "Music Studio Results", "id": RESULTS, "licenses": [{"name": "CC0-1.0"}]}
+json.dump(meta, open(os.path.join(OUT, "dataset-metadata.json"), "w"))
+STATUS = {"stage": "starting", "ready": False, "session": None, "done": [], "error": None}
+
+
+def publish(note):
+    STATUS["updated"] = time.time()
+    json.dump(STATUS, open(os.path.join(OUT, "status.json"), "w"))
+    rc = sh(f'kaggle datasets version -p {OUT} -m "{note}" -d -q', check=False)
+    if rc != 0:
+        log("warning: could not publish results (will retry with the next update)")
+
+
+def read_jobs():
+    d = "/tmp/ms_jobs"
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    if sh(f"kaggle datasets download {JOBS} -f jobs.json -p {d} -o -q", check=False) != 0:
+        return None
+    for f in glob.glob(d + "/*"):
+        if f.endswith(".zip"):
+            sh(f"cd {d} && unzip -o -q {f}", check=False)
+    try:
+        return json.load(open(os.path.join(d, "jobs.json")))
+    except Exception:
+        return None
+
+
+first = read_jobs()
+if not first:
+    raise SystemExit("Could not read the job list. Is the KAGGLE_API_TOKEN secret correct?")
+SESSION = first.get("session")
+STATUS["session"] = SESSION
+STATUS["stage"] = "installing the music model"
+publish("installing")
+
+# ---- 2. install ACE-Step and load the model once
+try:
+    log("GPU:", subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader", shell=True,
+                               capture_output=True, text=True).stdout.strip())
+    if not os.path.isdir(ACE):
+        sh(f"git clone --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git {ACE}")
+    env = dict(os.environ, UV_LINK_MODE="copy")
+    sh("pip install -q uv")
+    sh("uv sync", cwd=ACE, env=env)
+    sh("uv run acestep-download", cwd=ACE, env=env)
+    log("model installed")
+except Exception as e:
+    STATUS.update(stage="failed", error=f"install: {e}")
+    publish("failed")
+    raise
+
+SERVER = r"""
+import json, os, sys, time, shutil, traceback
+from acestep.handler import AceStepHandler
+from acestep.llm_inference import LLMHandler
+from acestep.inference import GenerationParams, GenerationConfig, generate_music
+root = os.getcwd()
+dit = AceStepHandler()
+print("DIT", dit.initialize_service(project_root=root, config_path="acestep-v15-turbo", device="cuda")[1], flush=True)
+llm = LLMHandler()
+print("LM", llm.initialize(checkpoint_dir=os.path.join(root, "checkpoints"), lm_model_path="acestep-5Hz-lm-1.7B",
+                           backend="pt", device="cuda")[1], flush=True)
+print("READY", flush=True)
+for line in sys.stdin:
+    job = json.loads(line)
+    try:
+        params = GenerationParams(task_type="text2music", caption=job["caption"], lyrics="[Instrumental]",
+                                  instrumental=True, bpm=job.get("bpm"), keyscale=job.get("key") or "",
+                                  timesignature="4", duration=float(job["duration"]), inference_steps=8,
+                                  shift=3.0, seed=-1, thinking=True)
+        cfg = GenerationConfig(batch_size=int(job["variations"]), audio_format="flac", use_random_seed=True)
+        res = generate_music(dit, llm, params, cfg, save_dir="/tmp/ace_out")
+        beats = []
+        for i, a in enumerate(getattr(res, "audios", []) or []):
+            name = "%s__beat_%d.flac" % (job["job_id"], i + 1)
+            shutil.copy(a["path"], os.path.join("/tmp/ms_results", name))
+            p = a.get("params") or {}
+            beats.append({"file": name, "seed": p.get("seed"), "bpm": p.get("bpm"), "keyscale": p.get("keyscale")})
+        out = {"ok": bool(beats), "error": None if beats else str(getattr(res, "error", "no audio")), "beats": beats}
+    except Exception as e:
+        out = {"ok": False, "error": "%s: %s" % (type(e).__name__, e), "beats": []}
+        traceback.print_exc()
+    print("RESULT " + json.dumps(out, default=str), flush=True)
+"""
+open(os.path.join(ACE, "ms_server.py"), "w").write(SERVER)
+STATUS["stage"] = "loading the model"
+publish("loading")
+proc = subprocess.Popen("uv run python ms_server.py", shell=True, cwd=ACE, env=env, text=True,
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=LOG, bufsize=1)
+for line in proc.stdout:
+    log("server:", line.strip())
+    if line.startswith("READY"):
+        break
+else:
+    STATUS.update(stage="failed", error="the model did not load (see live_log.txt)")
+    publish("failed")
+    raise SystemExit("model failed to load")
+STATUS.update(stage="ready", ready=True)
+publish("ready")
+log("READY - go back to Music Studio and press Generate")
+
+# ---- 3. serve jobs
+last_job = time.time()
+while True:
+    jobs = read_jobs() or {}
+    if jobs.get("session") != SESSION:
+        log("a newer session was started from the app; stopping this one")
+        break
+    if jobs.get("stop"):
+        log("stopped from the app")
+        break
+    todo = [j for j in jobs.get("jobs", []) if j["job_id"] not in STATUS["done"]]
+    if todo:
+        j = todo[0]
+        last_job = time.time()
+        STATUS.update(stage="generating", current=j["job_id"])
+        log("generating", j["job_id"], j["caption"][:80])
+        t = time.time()
+        proc.stdin.write(json.dumps(j) + "\n")
+        proc.stdin.flush()
+        res = None
+        for line in proc.stdout:
+            if line.startswith("RESULT "):
+                res = json.loads(line[7:])
+                break
+            log("server:", line.strip())
+        res = res or {"ok": False, "error": "the generator stopped", "beats": []}
+        res["job_id"], res["seconds"] = j["job_id"], round(time.time() - t, 1)
+        json.dump(res, open(os.path.join(OUT, f"{j['job_id']}__result.json"), "w"))
+        # keep only the newest results so uploads stay small
+        keep = set(STATUS["done"][-1:] + [j["job_id"]])
+        for f in os.listdir(OUT):
+            if "__" in f and f.split("__")[0] not in keep:
+                os.remove(os.path.join(OUT, f))
+        STATUS["done"].append(j["job_id"])
+        STATUS.update(stage="ready", current=None)
+        publish("job " + j["job_id"])
+        log("done", j["job_id"], "in", res["seconds"], "s")
+        continue
+    if time.time() - last_job > IDLE_EXIT:
+        log("no jobs for a while; stopping to save your GPU hours")
+        break
+    time.sleep(15)
+
+STATUS.update(stage="stopped", ready=False)
+publish("stopped")
+proc.kill()
+print("Session finished. You can close this tab.")
+'''
+
+
+def worker_source(user: str) -> str:
+    return (WORKER.replace("__USER__", user).replace("__JOBS__", JOBS_SLUG)
+            .replace("__RESULTS__", RESULTS_SLUG).replace("__IDLE__", str(IDLE_EXIT_MIN)))
+
+
+def notebook_json(user: str) -> dict:
+    src = worker_source(user)
+    return {"cells": [{"cell_type": "markdown", "metadata": {}, "source": [
+                "# Music Studio – live Beat Maker\n",
+                "Click **Run All** (top) and keep this tab open. Go back to Music Studio; it shows when the model is ready.\n",
+                "One-time setup: **Add-ons → Secrets → Add Secret** named `KAGGLE_API_TOKEN` with your Kaggle API token, attached to this notebook."]},
+                      {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                       "source": src.splitlines(keepends=True)}],
+            "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+                         "language_info": {"name": "python"}},
+            "nbformat": 4, "nbformat_minor": 4}
+
+
+def notebook_url(user: str) -> str:
+    return f"https://www.kaggle.com/code/{user}/{NOTEBOOK_SLUG}/edit"
+
+
+# ------------------------------------------------------------- app side
+def _state_path() -> Path:
+    return store.ROOT / "live.json"
+
+
+def state() -> dict:
+    return store.read_json(_state_path(), {}) or {}
+
+
+def _save_state(s: dict) -> None:
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    store.save_json(_state_path(), s)
+
+
+def _dataset_meta(user: str, slug: str, title: str) -> dict:
+    return {"title": title, "id": f"{user}/{slug}", "licenses": [{"name": "CC0-1.0"}]}
+
+
+def _publish_jobs(kg, env: dict, user: str, payload: dict, create: bool = False) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        (td / "jobs.json").write_text(json.dumps(payload))
+        (td / "dataset-metadata.json").write_text(json.dumps(_dataset_meta(user, JOBS_SLUG, "Music Studio Jobs")))
+        if create:
+            kg(["datasets", "create", "-p", str(td), "-q"], env, timeout=180)
+        else:
+            kg(["datasets", "version", "-p", str(td), "-m", "update", "-d", "-q"], env, timeout=180)
+
+
+def _ensure_datasets(kg, env: dict, user: str, payload: dict) -> None:
+    def exists(slug):
+        try:
+            kg(["datasets", "status", f"{user}/{slug}"], env, timeout=60)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+    if exists(JOBS_SLUG):
+        _publish_jobs(kg, env, user, payload)
+    else:
+        _publish_jobs(kg, env, user, payload, create=True)
+    if not exists(RESULTS_SLUG):
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            (td / "status.json").write_text(json.dumps({"stage": "not started", "ready": False, "session": None,
+                                                         "done": []}))
+            (td / "dataset-metadata.json").write_text(
+                json.dumps(_dataset_meta(user, RESULTS_SLUG, "Music Studio Results")))
+            kg(["datasets", "create", "-p", str(td), "-q"], env, timeout=180)
+
+
+def start(kg, env: dict, user: str) -> dict:
+    """New session: fresh job list, datasets present, notebook updated (not run)."""
+    with _lock:
+        sid = uuid.uuid4().hex[:10]
+        payload = {"session": sid, "stop": False, "jobs": [], "created": time.time()}
+        _ensure_datasets(kg, env, user, payload)
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            (td / "live.ipynb").write_text(json.dumps(notebook_json(user)))
+            meta = {"id": f"{user}/{NOTEBOOK_SLUG}", "title": "Music Studio Live", "code_file": "live.ipynb",
+                    "language": "python", "kernel_type": "notebook", "is_private": "true",
+                    "enable_gpu": "true", "enable_internet": "true", "machine_shape": "NvidiaTeslaT4",
+                    "dataset_sources": [], "competition_sources": [], "kernel_sources": [], "model_sources": []}
+            (td / "kernel-metadata.json").write_text(json.dumps(meta))
+            kg(["kernels", "push", "-p", str(td), "--no-run"], env, timeout=180)
+        s = {"session": sid, "started": time.time(), "stopped": False, "jobs": [], "user": user,
+             "status": {"stage": "waiting for Run All", "ready": False}}
+        _save_state(s)
+        return s
+
+
+def active() -> bool:
+    s = state()
+    return bool(s.get("session")) and not s.get("stopped") and \
+        time.time() - s.get("started", 0) < 12 * 3600 and s.get("status", {}).get("stage") not in ("stopped", "failed")
+
+
+def refresh_status(kg, env: dict, user: str) -> dict:
+    """Read status.json from the results dataset (small download)."""
+    s = state()
+    if not s.get("session"):
+        return s
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            kg(["datasets", "download", f"{user}/{RESULTS_SLUG}", "-f", "status.json", "-p", td, "-o", "-q"],
+               env, timeout=90)
+            st = _read_downloaded(Path(td), "status.json")
+        except Exception:  # noqa: BLE001
+            st = None
+    if st and st.get("session") == s["session"]:
+        s["status"] = st
+        s["status_checked"] = time.time()
+        _save_state(s)
+    return s
+
+
+def _unzip(d: Path) -> None:
+    """Kaggle may deliver a single file as <name>.zip; unpack in place."""
+    import zipfile
+    for z in d.glob("*.zip"):
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(d)
+        z.unlink()
+
+
+def _read_downloaded(d: Path, name: str):
+    _unzip(d)
+    p = d / name
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def enqueue(kg, env: dict, user: str, job: dict) -> None:
+    with _lock:
+        s = state()
+        s.setdefault("jobs", []).append(job)
+        s["jobs"] = s["jobs"][-6:]
+        _save_state(s)
+        _publish_jobs(kg, env, user, {"session": s["session"], "stop": False, "jobs": s["jobs"]})
+
+
+def stop(kg, env: dict, user: str) -> dict:
+    with _lock:
+        s = state()
+        if s.get("session"):
+            _publish_jobs(kg, env, user, {"session": s["session"], "stop": True, "jobs": []})
+        s["stopped"] = True
+        _save_state(s)
+        return s
+
+
+def fetch_result(kg, env: dict, user: str, job_id: str, dest: Path) -> dict | None:
+    """Download <job_id>__result.json and its beats if published; else None."""
+    dest.mkdir(parents=True, exist_ok=True)
+    try:
+        kg(["datasets", "download", f"{user}/{RESULTS_SLUG}", "-f", f"{job_id}__result.json", "-p", str(dest),
+            "-o", "-q"], env, timeout=90)
+        res = _read_downloaded(dest, f"{job_id}__result.json")
+    except Exception:  # noqa: BLE001
+        return None
+    if not res:
+        return None
+    for b in res.get("beats", []):
+        kg(["datasets", "download", f"{user}/{RESULTS_SLUG}", "-f", b["file"], "-p", str(dest), "-o", "-q"],
+           env, timeout=600)
+        _unzip(dest)
+    return res

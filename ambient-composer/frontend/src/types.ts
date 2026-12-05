@@ -339,3 +339,15 @@ export interface BeatListItem {
 export interface AppSettings {
   kaggle: { username: string; has_token: boolean; token_source: string | null };
 }
+
+export interface LiveSession {
+  configured: boolean;
+  active: boolean;
+  session?: string;
+  started?: number;
+  stage?: string;
+  ready?: boolean;
+  error?: string | null;
+  hint?: string | null;
+  url?: string;
+}

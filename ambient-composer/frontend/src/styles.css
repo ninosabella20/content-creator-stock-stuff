@@ -336,3 +336,9 @@ a { color: var(--accent); }
 .how-to { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .settings-page label { display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
 @media (max-width: 800px) { .tools { grid-template-columns: 1fr; } }
+.live-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #6e6a86; }
+.live-dot.on { background: var(--good); box-shadow: 0 0 8px var(--good); }
+.live-dot.warm { background: var(--ok); animation: pulse 1.4s ease-in-out infinite; }
+.live-dot.bad { background: var(--poor); }
+@keyframes pulse { 50% { opacity: 0.35; } }

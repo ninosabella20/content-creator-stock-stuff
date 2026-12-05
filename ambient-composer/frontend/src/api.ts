@@ -1,4 +1,4 @@
-import type { AppSettings, Beat, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -88,6 +88,33 @@ export const beatApi = {
   toRemix: (id: string, vid: string, project_id?: string) =>
     req<{ project_id: string }>("POST", `/api/beats/${id}/versions/${vid}/to-remix`, { project_id }),
 };
+
+export const liveApi = {
+  status: (refresh = false) => req<LiveSession>("GET", `/api/live${refresh ? "?refresh=1" : ""}`),
+  start: () => req<LiveSession>("POST", "/api/live/start"),
+  stop: () => req<LiveSession>("POST", "/api/live/stop"),
+};
+
+/** Start a live Kaggle session (if none is running) and open its notebook in a new tab.
+ * Call from a click handler: the tab is opened synchronously so popup blockers allow it. */
+export async function ensureLiveSession(): Promise<LiveSession | null> {
+  let st: LiveSession;
+  try {
+    st = await liveApi.status();
+  } catch {
+    return null;
+  }
+  if (!st.configured || st.active) return st;
+  const tab = window.open("about:blank", "music-studio-kaggle");
+  try {
+    const started = await liveApi.start();
+    if (tab && started.url) tab.location.href = started.url;
+    return started;
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}
 
 export const urls = {
   beatFile: (id: string, vid: string, name: string) => `/api/beats/${id}/versions/${vid}/${name}`,
