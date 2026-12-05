@@ -1,4 +1,4 @@
-import type { AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -115,6 +115,32 @@ export async function ensureLiveSession(): Promise<LiveSession | null> {
     throw e;
   }
 }
+
+const V = (id: string) => `/api/vocals/${id}`;
+
+export const vocalsApi = {
+  list: () => req<VocalsList>("GET", "/api/vocals"),
+  upload: (files: File[], quality: string) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    fd.append("quality", quality);
+    return req<{ results: { ok: boolean; filename?: string; error?: string }[]; songs: Song[] }>("POST", "/api/vocals", fd);
+  },
+  get: (id: string) => req<Song>("GET", V(id)),
+  patch: (id: string, body: { name?: string; tags?: Partial<Song["tags"]> }) => req<Song>("PATCH", V(id), body),
+  remove: (id: string) => req<{ ok: boolean }>("DELETE", V(id)),
+  separate: (id: string, quality?: string) => req<Song>("POST", `${V(id)}/separate`, { quality }),
+  cover: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return req<Song>("POST", `${V(id)}/cover`, fd);
+  },
+  toRemix: (id: string, stem: SongStem, project_id?: string) =>
+    req<{ project_id: string }>("POST", `${V(id)}/to-remix`, { stem, project_id }),
+  stemUrl: (id: string, stem: SongStem, ext: "mp3" | "json", v: number) => `${V(id)}/stems/${stem}.${ext}?v=${Math.round(v)}`,
+  downloadUrl: (id: string, stem: SongStem, fmt: string, v: number) => `${V(id)}/download/${stem}.${fmt}?v=${Math.round(v)}`,
+  coverUrl: (id: string, v: number) => `${V(id)}/cover.jpg?v=${Math.round(v)}`,
+};
 
 export const urls = {
   beatFile: (id: string, vid: string, name: string) => `/api/beats/${id}/versions/${vid}/${name}`,

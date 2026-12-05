@@ -12,6 +12,8 @@ from . import store
 
 log = logging.getLogger(__name__)
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="composer-job")
+# Long, all-cores jobs (vocal separation) queue here one at a time, so they never block analysis or renders.
+_heavy = ThreadPoolExecutor(max_workers=1, thread_name_prefix="composer-heavy")
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
 
@@ -31,7 +33,7 @@ def running(pid: str, kind: str) -> dict | None:
     return None
 
 
-def submit(pid: str, kind: str, fn, *args) -> dict:
+def submit(pid: str, kind: str, fn, *args, heavy: bool = False) -> dict:
     with _lock:
         if running(pid, kind):
             raise JobError(f"A {kind} job is already running for this project.")
@@ -62,7 +64,7 @@ def submit(pid: str, kind: str, fn, *args) -> dict:
         job["finished"] = time.time()
         _mirror(job)
 
-    _pool.submit(run)
+    (_heavy if heavy else _pool).submit(run)
     return job
 
 

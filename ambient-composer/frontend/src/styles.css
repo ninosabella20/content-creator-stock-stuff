@@ -313,7 +313,7 @@ a { color: var(--accent); }
 @media (max-width: 700px) { .mode-pick { grid-template-columns: 1fr; } }
 .topbar-settings { margin-left: auto; }
 .topbar-settings + .topbar-version { margin-left: 8px; }
-.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .tool-card { padding: 28px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(140deg, rgba(156, 207, 216, 0.08), transparent 70%); }
 .tool-card.beat-tool { background: linear-gradient(140deg, rgba(196, 167, 231, 0.14), rgba(156, 207, 216, 0.05) 60%, transparent); border-color: rgba(196, 167, 231, 0.35); }
 .tool-card h2 { font-size: 34px; }
@@ -335,6 +335,7 @@ a { color: var(--accent); }
 .log { white-space: pre-wrap; max-height: 280px; overflow: auto; }
 .how-to { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .settings-page label { display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
+@media (max-width: 1100px) { .tools { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 800px) { .tools { grid-template-columns: 1fr; } }
 .live-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .live-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: #6e6a86; }
@@ -342,3 +343,22 @@ a { color: var(--accent); }
 .live-dot.warm { background: var(--ok); animation: pulse 1.4s ease-in-out infinite; }
 .live-dot.bad { background: var(--poor); }
 @keyframes pulse { 50% { opacity: 0.35; } }
+
+/* Vocal Remover */
+.tool-card.vocal-tool { background: linear-gradient(140deg, rgba(246, 193, 119, 0.12), rgba(156, 207, 216, 0.04) 60%, transparent); border-color: rgba(246, 193, 119, 0.3); }
+.tool-card .create .btn:only-child { flex: none; }
+.quality-row { align-items: center; gap: 12px; flex-wrap: wrap; }
+.quality-row .seg button:disabled { opacity: 0.4; cursor: not-allowed; }
+.song { gap: 10px; }
+.song .title-input { background: transparent; border-color: transparent; padding: 2px 6px; margin-left: -6px; font-weight: 600; font-size: 15px; width: 100%; }
+.song .title-input:hover, .song .title-input:focus { border-color: var(--line-2); }
+.stem-switch { align-self: flex-start; }
+.stem-switch button { padding: 7px 14px; font-size: 13px; }
+.cover-thumb { width: 44px; height: 44px; flex: none; border-radius: 7px; border: 1.5px dashed var(--line-2); background: none; color: var(--muted);
+  font-size: 10px; cursor: pointer; padding: 0; overflow: hidden; display: grid; place-items: center; }
+.cover-thumb:hover { border-color: var(--accent); }
+.cover-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.downloads { gap: 14px 22px; flex-wrap: wrap; }
+.row.tight { gap: 6px; align-items: center; flex-wrap: wrap; }
+.banner.row { align-items: center; }
+.quality-row .grow { min-width: 260px; }

@@ -14,5 +14,6 @@ requests>=2.31
 # Beat Maker: runs ACE-Step on your free Kaggle GPU (six is a missing dependency of kaggle 2.x)
 kaggle>=2.0
 six>=1.16
-# Optional, large: local stem separation (pulls PyTorch)
-# demucs
+# Vocal Remover, "Fast" quality (runs on the CPU). "Best" quality also needs PyTorch, which run.sh
+# installs separately on Apple-silicon Macs so a failure there never stops the app from starting.
+onnxruntime>=1.18

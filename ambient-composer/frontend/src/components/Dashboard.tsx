@@ -65,6 +65,17 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
             <button className="btn primary" onClick={newRemix}>New remix</button>
           </div>
         </div>
+        <div className="tool-card vocal-tool">
+          <div className="tool-kicker">On this Mac</div>
+          <h2>Vocal Remover</h2>
+          <p className="muted">
+            Take the singer out of any song or video: get the instrumental, and the vocals on their own. Free, offline, no
+            Kaggle.
+          </p>
+          <div className="create">
+            <button className="btn primary" onClick={() => go("#/vocals")}>Open Vocal Remover</button>
+          </div>
+        </div>
       </section>
       {err && <div className="banner error">{err}</div>}
       <section>

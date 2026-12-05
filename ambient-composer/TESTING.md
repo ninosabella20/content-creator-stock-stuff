@@ -62,6 +62,22 @@ fading resolution arc is visible, and loudness stays within roughly −13 to −
 6. Tempo octave errors and false pulse confidence on sustained cues, theme detection fooled by
    accompaniment harmonics, a chord-numeral integer overflow, a mobile layout overflow.
 
+## Vocal Remover
+
+* `tests/test_vocals.py`: chunk crossfading is sample-exact, model downloads resume, the full API
+  flow (upload → separate → stems sum to the original → MP3/WAV/FLAC downloads with title, artist
+  and cover → send to Remix → redo → delete), bad uploads, songs interrupted by closing the app,
+  separation errors. The real-engine tests (RoFormer architecture, MDX-Net on audio) skip when
+  PyTorch / the model are not installed and were run separately with them.
+* Real models on real music: the BS-RoFormer checkpoint loads with every parameter matched
+  (159.8 M). Spleeter's example song (10.9 s, with vocals): both engines find the same vocals
+  (−18.8 dB). Known-answer mix (those vocals over a different instrumental clip):
+  Best 19.2 dB vocal / 19.7 dB instrumental SDR, Fast 17.7 / 18.2 dB. On 4 CPU cores Best takes
+  ~6× real time, Fast ~0.8×. Crossfade-only chunk overlap was 45 % faster than half overlap
+  with the same SDR (19.3 → 19.2 dB).
+* Browser: upload through the page, a real Fast separation, stem switching, download names,
+  phone width without horizontal scrolling, no console errors.
+
 ## Not verified
 
 * **Listening.** I had no audio playback, so musical quality was judged from spectrograms,
@@ -70,5 +86,7 @@ fading resolution arc is visible, and loudness stays within roughly −13 to −
 * Real orchestral, electronic and hybrid scores (only the synthetic set was available).
 * Gemini AI listening: implemented; the live request was rejected because the environment's
   API key was invalid.
+* Vocal Remover Best on an Apple GPU (MPS): speed and memory on the 8 GB M1 are untested; if the
+  GPU fails it falls back to the CPU automatically.
 * Stable Audio extension and Demucs stems: implemented behind the provider interface, never
   executed (no key; model weights not downloadable here).

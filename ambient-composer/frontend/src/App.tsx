@@ -4,8 +4,9 @@ import { BeatView } from "./components/BeatView";
 import { Dashboard } from "./components/Dashboard";
 import { ProjectView } from "./components/ProjectView";
 import { SettingsPage } from "./components/SettingsPage";
+import { VocalsView } from "./components/VocalsView";
 
-type Route = { view: "home" } | { view: "project"; pid: string; step: string } | { view: "beat"; bid: string } | { view: "settings" };
+type Route = { view: "home" } | { view: "project"; pid: string; step: string } | { view: "beat"; bid: string } | { view: "settings" } | { view: "vocals" };
 
 function parseHash(): Route {
   const h = location.hash;
@@ -14,6 +15,7 @@ function parseHash(): Route {
   m = h.match(/^#\/beats\/([\w-]+)/);
   if (m) return { view: "beat", bid: m[1] };
   if (h.startsWith("#/settings")) return { view: "settings" };
+  if (h.startsWith("#/vocals")) return { view: "vocals" };
   return { view: "home" };
 }
 
@@ -43,7 +45,7 @@ export function App() {
           </svg>
           <span>Music Studio</span>
         </button>
-        <span className="topbar-note">Beat Maker · Remix</span>
+        <span className="topbar-note">Beat Maker · Remix · Vocal Remover</span>
         <button className="btn ghost small topbar-settings" onClick={() => nav("#/settings")}>Settings</button>
         <span className="topbar-version" title="Interface build">v{__BUILD__}</span>
       </header>
@@ -54,6 +56,7 @@ export function App() {
         {route.view === "project" && <ProjectView key={route.pid} pid={route.pid} step={route.step} go={goProject} />}
         {route.view === "beat" && <BeatView key={route.bid} bid={route.bid} go={nav} />}
         {route.view === "settings" && <SettingsPage go={nav} />}
+        {route.view === "vocals" && <VocalsView go={nav} />}
         {route.view === "home" && <Dashboard go={nav} />}
       </main>
     </div>

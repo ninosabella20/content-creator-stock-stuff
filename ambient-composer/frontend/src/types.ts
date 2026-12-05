@@ -351,3 +351,39 @@ export interface LiveSession {
   hint?: string | null;
   url?: string;
 }
+
+export type SongStem = "original" | "instrumental" | "vocals";
+
+export interface Song {
+  id: string;
+  name: string;
+  filename: string;
+  created: number;
+  updated: number;
+  duration: number;
+  from_video: boolean;
+  status: "queued" | "processing" | "done" | "error";
+  quality: "best" | "fast" | null;
+  requested_quality?: "best" | "fast";
+  error: string | null;
+  stems: SongStem[];
+  seconds: number | null;
+  separated?: number;
+  has_cover: boolean;
+  tags: { artist: string; album: string };
+  job?: Job;
+}
+
+export interface SeparationEngine {
+  label: string;
+  installed: boolean;
+  downloaded: boolean;
+  size_mb: number;
+  credit: string;
+}
+
+export interface VocalsList {
+  songs: Song[];
+  engines: { best: SeparationEngine; fast: SeparationEngine };
+  default_quality: "best" | "fast";
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts Ambient Composer on http://127.0.0.1:8000
+# Starts Music Studio on http://127.0.0.1:8000
 # First start installs dependencies (a few minutes); later starts take seconds.
 # Everything is also written to startup.log in this folder.
 set -uo pipefail
@@ -45,6 +45,12 @@ step 3 "Installing audio libraries (first start: a few minutes; afterwards insta
   || fail "Installing the Python libraries failed (see the lines above: usually a package with no ready-made build for this Mac)."
 .venv/bin/python -c "import librosa, fastapi, soundfile, pyloudnorm" \
   || fail "The libraries installed but cannot be loaded (see above)."
+# Optional: PyTorch for the Vocal Remover's "Best" quality (uses the Mac's GPU). Never fatal.
+if [ "$(uname)-$(uname -m)" = "Darwin-arm64" ] && ! .venv/bin/python -c "import torch" 2>/dev/null; then
+  echo "    Vocal Remover: installing PyTorch for Best quality (one time, 1-3 minutes)"
+  .venv/bin/python -m pip install --disable-pip-version-check --only-binary=:all: --progress-bar on "torch>=2.4" \
+    || echo "    (PyTorch could not be installed; the Vocal Remover will use Fast quality instead)"
+fi
 
 step 4 "Building the interface"
 if [ ! -f frontend/dist/index.html ] || [ -n "$(find frontend/src frontend/package.json -newer frontend/dist/index.html 2>/dev/null | head -1)" ]; then

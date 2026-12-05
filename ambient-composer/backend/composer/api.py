@@ -7,14 +7,14 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import time
 
-from . import audio_io, beats, jobs, providers, service, store, tagging
+from . import audio_io, beats, jobs, providers, service, store, tagging, vocal_remover
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -494,6 +494,126 @@ def beat_to_remix(bid: str, vid: str, body: dict = Body(...)):
     finally:
         Path(tmp).unlink(missing_ok=True)
     return {"project_id": pid}
+
+
+# -------------------------------------------------------------- vocal remover
+def _song(sid: str) -> dict:
+    try:
+        return vocal_remover.view(sid)
+    except KeyError:
+        raise HTTPException(404, "Unknown song")
+
+
+@app.get("/api/vocals")
+def vocals_list():
+    return {"songs": vocal_remover.list_songs(), **vocal_remover.engines()}
+
+
+@app.post("/api/vocals")
+def vocals_upload(files: list[UploadFile] = File(...), quality: str = Form("")):
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    results = []
+    for f in files:
+        tmp = _save_upload(f)
+        try:
+            results.append({"ok": True, "song": vocal_remover.add_song(f.filename or "song", tmp, quality or None)})
+        except (vocal_remover.UserError, jobs.JobError) as e:
+            results.append({"ok": False, "filename": f.filename, "error": str(e)})
+        finally:
+            tmp.unlink(missing_ok=True)
+    return {"results": results, "songs": vocal_remover.list_songs()}
+
+
+@app.get("/api/vocals/{sid}")
+def vocals_get(sid: str):
+    return _song(sid)
+
+
+@app.patch("/api/vocals/{sid}")
+def vocals_patch(sid: str, body: dict = Body(...)):
+    _song(sid)
+    vocal_remover.rename(sid, body.get("name"), body.get("tags"))
+    return _song(sid)
+
+
+@app.delete("/api/vocals/{sid}")
+def vocals_delete(sid: str):
+    _song(sid)
+    vocal_remover.delete(sid)
+    return {"ok": True}
+
+
+@app.post("/api/vocals/{sid}/separate")
+def vocals_separate(sid: str, body: dict = Body(default={})):
+    _song(sid)
+    vocal_remover.start(sid, body.get("quality"))
+    return _song(sid)
+
+
+@app.get("/api/vocals/{sid}/stems/{stem}.{ext}")
+def vocals_stem(sid: str, stem: str, ext: str):
+    _song(sid)
+    try:
+        f = vocal_remover.stem_file(sid, stem, ext)
+    except KeyError:
+        raise HTTPException(404, "Not ready")
+    return FileResponse(f, media_type={"mp3": "audio/mpeg", "json": "application/json", "flac": "audio/flac"}[ext],
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/vocals/{sid}/download/{stem}.{fmt}")
+def vocals_download(sid: str, stem: str, fmt: str):
+    _song(sid)
+    if fmt not in ("mp3", "wav", "flac"):
+        raise HTTPException(404, "Use .mp3, .wav or .flac")
+    try:
+        f, name = vocal_remover.export(sid, stem, fmt)
+    except KeyError:
+        raise HTTPException(404, "Not ready")
+    except audio_io.AudioError as e:
+        raise vocal_remover.UserError(str(e)) from e
+    return FileResponse(f, media_type={"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac"}[fmt], filename=name)
+
+
+@app.post("/api/vocals/{sid}/cover")
+def vocals_cover(sid: str, file: UploadFile = File(...)):
+    _song(sid)
+    tmp = _save_upload(file)
+    try:
+        vocal_remover.set_cover(sid, tmp)
+    except audio_io.AudioError as e:
+        raise vocal_remover.UserError(str(e)) from e
+    finally:
+        tmp.unlink(missing_ok=True)
+    return _song(sid)
+
+
+@app.delete("/api/vocals/{sid}/cover")
+def vocals_cover_delete(sid: str):
+    _song(sid)
+    vocal_remover.remove_cover(sid)
+    return _song(sid)
+
+
+@app.get("/api/vocals/{sid}/cover.jpg")
+def vocals_cover_get(sid: str):
+    _song(sid)
+    f = vocal_remover.song_dir(sid) / "cover.jpg"
+    if not f.exists():
+        raise HTTPException(404, "No cover")
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/vocals/{sid}/to-remix")
+def vocals_to_remix(sid: str, body: dict = Body(...)):
+    _song(sid)
+    pid = body.get("project_id")
+    if pid:
+        _project(pid)
+    try:
+        return {"project_id": vocal_remover.to_remix(sid, body.get("stem", "instrumental"), pid)}
+    except KeyError:
+        raise HTTPException(404, "Not ready")
 
 
 @app.get("/api/jobs/{jid}")

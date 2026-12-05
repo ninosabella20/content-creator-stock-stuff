@@ -21,10 +21,32 @@ text) and regenerate. Versions download as MP3, WAV or FLAC, or go straight into
 It runs the open-source **ACE-Step 1.5** model (MIT licence) on a **free GPU in your own Kaggle
 account** – nothing is paid. Set it up once under *Settings*: verify your phone number on Kaggle
 (needed for GPU + internet in notebooks), click *Generate New Token* under *API* at
-kaggle.com/settings, paste it with your username. The app keeps one private notebook called
-"Music Studio Beat Maker" and reuses it; each run takes ~5–15 min, mostly start-up (installing the
-model), and uses part of the ~30 free GPU hours per week. Artist and song names mean nothing to
-the model – describe the sound instead.
+kaggle.com/settings, paste it with your username. Opening the Beat Maker opens a private notebook
+("Music Studio Live") in a browser tab; click **Run All** there (not *Save Version*) and keep the
+tab open. On a T4 the model sets up in ~3 min per session, then each 3-minute version takes ~2½ min
+(4 versions ≈ 10 min). The one-time Kaggle Secret `KAGGLE_API_TOKEN` (Add-ons → Secrets) lets that
+tab talk to the app. Sessions use the ~30 free GPU hours per week and stop after 25 idle minutes.
+Artist and song names mean nothing to the model – describe the sound instead.
+
+## Vocal Remover
+
+Removes the singer from songs **or videos**: each upload becomes an **instrumental** and a
+**vocals-only** track (the two add back up to the original exactly). Runs **on your computer** –
+no Kaggle, no account, free – and works on several files in a row. Switch between Original /
+Instrumental / Vocals in the player (the position is kept, for quick A/B), download either as
+MP3, WAV or FLAC with your own cover art, or send the instrumental to a Remix project.
+
+| Quality | Model | Speed | Notes |
+|---|---|---|---|
+| **Best** | BS-RoFormer (viperx, 12.97 dB vocal SDR on MUSDB18-HQ) via PyTorch | Mac GPU (MPS); falls back to the CPU | ~640 MB model, downloaded once |
+| **Fast** | MDX-Net Inst HQ 4 (Ultimate Vocal Remover) via ONNX Runtime | CPU, ~1× real time on 4 cores | ~60 MB model, downloaded once |
+
+`run.sh` installs ONNX Runtime with the other libraries and PyTorch as an optional extra step on
+Apple-silicon Macs (if PyTorch can't install, only Fast is offered). Models come from the UVR model
+repository on GitHub and are stored in `data/models/`. On a mix with known stems (test below)
+Best measured 19.2 dB / Fast 17.7 dB vocal SDR. Heavy reverb or wide backing vocals can leave faint
+traces. The RoFormer code (`roformer.py`) is a trimmed copy of ZFTurbo's MIT-licensed
+implementation; separation logic is in `separation.py`, storage/jobs in `vocal_remover.py`.
 
 ## Remix
 
@@ -263,6 +285,8 @@ of texture passages (≈ 10–25 for 60 min → ≈ $2–5 per render).
   passages in remote keys are joined by bridges rather than transposed.
 * Stem separation and AI extension are implemented but **not verified** here; AI listening
   is implemented but its live call could not be verified (rejected key).
+* Vocal Remover "Best" speed on Apple GPUs was not measured (no Mac here); on 4 CPU cores it runs at
+  ~6× real time, so the GPU is what makes it practical. Fast runs at ~1× real time on 4 cores.
 * Single-user local app: no authentication; do not expose the server publicly.
 * Copyright: recomposing commercial soundtracks is for personal use; distributing the result
   needs rights to the original recordings.
@@ -282,7 +306,9 @@ renders in ~3 min on 4 cores.
 ```
 ambient-composer/
   backend/composer/   audio_io, analysis, compat, planner, transitions, dsp, render,
-                      service, store, jobs, api, providers/
+                      service, store, jobs, api, providers/,
+                      beats, kaggle_job, kaggle_live (Beat Maker),
+                      separation, roformer, vocal_remover (Vocal Remover)
   backend/tests/      pytest suite (generates its own test soundtrack)
   frontend/src/       React + TypeScript UI (Vite)
   tools/              make_test_soundtrack.py, qa_plot.py
