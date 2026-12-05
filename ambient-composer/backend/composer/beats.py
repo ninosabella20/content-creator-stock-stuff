@@ -313,27 +313,42 @@ def _generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
             progress(0.05, "Sending the job to Kaggle")
             kaggle(["kernels", "push", "-p", str(td), "--accelerator", "NvidiaTeslaT4"], env, timeout=180)
         t0 = time.time()
-        stages = [(60, 0.1, "Starting a free GPU on Kaggle"), (240, 0.25, "Installing the music model (first part of every run)"),
-                  (480, 0.45, "Loading the model"), (1e9, 0.6, "Generating your beats")]
+        t_run = None  # when Kaggle actually started running it
+        stages = [(90, 0.2, "Starting up and installing the music model"), (420, 0.35, "Installing the music model"),
+                  (720, 0.5, "Downloading / loading the model"), (1e9, 0.65, "Generating your beats")]
         status = "queued"
         _sleep(20)
         while True:
-            el = time.time() - t0
-            for lim, p, msg in stages:
-                if el < lim:
-                    progress(min(0.85, p + 0.15 * min(1, el / max(lim, 1))), f"{msg} · {int(el // 60)} min elapsed")
-                    break
             out = kaggle(["kernels", "status", kid], env, timeout=60)
             m = re.search(r'has status "([^"]+)"', out)
             st = (m.group(1) if m else out).lower()
+            now = time.time()
             if "complete" in st:
                 status = "complete"
                 break
             if "error" in st or "cancel" in st:
                 status = "error"
                 break
-            if el > 60 * 60:
-                raise jobs.JobError("Kaggle took longer than an hour; the job was abandoned. Try again later.")
+            if "running" in st:
+                if t_run is None:
+                    t_run = now
+                el = now - t_run
+                for lim, p, msg in stages:
+                    if el < lim:
+                        progress(min(0.85, p + 0.15 * min(1, el / max(lim, 1))),
+                                 f"Running on Kaggle: {msg.lower()} (estimate) · {int(el // 60)} min")
+                        break
+                if el > 45 * 60:
+                    raise jobs.JobError("The Kaggle run took longer than 45 minutes; the app stopped waiting. "
+                                        "Check the notebook's log on Kaggle.")
+            else:  # queued / waiting for a GPU
+                waited = now - t0
+                progress(0.08, f"Waiting in Kaggle's queue for a free GPU · {int(waited // 60)} min "
+                               "(Kaggle's free GPUs can be busy; the run starts by itself)")
+                if waited > 90 * 60:
+                    raise jobs.JobError("Kaggle didn't start the run within 90 minutes (no free GPU). It may still "
+                                        "start later on Kaggle; delete that run there or try again another time. "
+                                        "Also check that your Kaggle account is phone-verified.")
             _sleep(20)
         progress(0.88, "Downloading the results")
         dl = beats_dir() / bid / "incoming" / job_id
