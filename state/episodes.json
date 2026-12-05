@@ -798,6 +798,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-04": {
+      "date": "2026-12-04",
+      "status": "published",
+      "run_id": "47496900060",
+      "updated_at": "2026-12-05T08:12:37+00:00",
+      "generator": "gemini:gemini-3.5-flash",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 436.537,
+      "words": 1183,
+      "story_urls": [
+        "https://finance.yahoo.com/technology/ai/articles/sec-filing-nvidia-faults-own-012908626.html",
+        "https://finance.yahoo.com/markets/stocks/articles/t-plans-return-over-45-164744026.html",
+        "https://finance.yahoo.com/markets/stocks/articles/tesla-stock-tsla-could-command-211900676.html",
+        "https://finance.yahoo.com/markets/stocks/articles/automation-savings-change-procter-gambles-191554297.html",
+        "https://finance.yahoo.com/m/a06d02c2-2d03-3943-a56e-a45b411738f2/bank-of-america-investors.html",
+        "https://finance.yahoo.com/healthcare/articles/alvotech-receives-u-fda-approval-164000673.html",
+        "https://finance.yahoo.com/markets/stocks/articles/ge-vernova-stocks-drop-6-185325867.html",
+        "https://finance.yahoo.com/markets/stocks/articles/ecolab-increases-cash-dividend-14-213000746.html",
+        "https://finance.yahoo.com/energy/articles/valero-completes-previously-announced-acquisition-133000853.html",
+        "https://finance.yahoo.com/markets/stocks/articles/wec-energy-group-plans-reward-151100111.html",
+        "https://finance.yahoo.com/real-estate/articles/realty-income-o-sets-10-231655956.html"
+      ],
+      "produced_at": "2026-12-05T08:12:28+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "BKPpCVxeF3s",
+        "url": "https://youtu.be/BKPpCVxeF3s",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "4 Dec 2026: Nvidia Delay Triggers Sharp Tech Sell-Off",
+        "description": "The S&P 500 dropped 1.50 percent on Friday as filing delays at Nvidia triggered a steep technology sell-off. Investors rotated into defensive sectors like Health Care and Real Estate, while Treasury yields eased. We also review major developments across all eleven market sectors and trade friction with China.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:12 Market Overview\n00:53 Information Technology: Nvidia Corporation\n01:27 Communication Services: AT&T Inc.\n01:57 Consumer Discretionary: Tesla, Inc.\n02:29 Consumer Staples: The Procter & Gamble Company\n03:03 Financials: Bank of America Corporation\n03:34 Health Care: Alvotech\n04:03 Industrials: GE Vernova Inc.\n04:29 Materials: Ecolab Inc.\n04:57 Energy: Valero Energy Corporation\n05:21 Utilities: WEC Energy Group, Inc.\n05:47 Real Estate: Realty Income Corporation\n06:10 Geopolitical Intelligence\n06:49 The Takeaway\n\nSources\n• Information Technology: Nvidia Corporation (NVDA): Nvidia Delays Quarterly SEC Filing Citing Control Weaknesses and Huang Probe [TechCrunch, 2026-12-05] https://finance.yahoo.com/technology/ai/articles/sec-filing-nvidia-faults-own-012908626.html\n• Communication Services: AT&T Inc. (T): AT&T Targets $45B Shareholder Return Through 2028 on $18B FCF [24/7 Wall St., 2026-12-04] https://finance.yahoo.com/markets/stocks/articles/t-plans-return-over-45-164744026.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla and SpaceX Form Independent Board Committees to Evaluate Potential Merger [TipRanks, 2026-12-04] https://finance.yahoo.com/markets/stocks/articles/tesla-stock-tsla-could-command-211900676.html\n• Consumer Staples: The Procter & Gamble Company (PG): Procter & Gamble Advances Restructuring with Workforce Cuts, Automation, and Thorne Integration [Simply Wall St., 2026-12-04] https://finance.yahoo.com/markets/stocks/articles/automation-savings-change-procter-gambles-191554297.html\n• Financials: Bank of America Corporation (BAC): Bank of America Faces Investor Scrutiny Over CEO Brian Moynihan's Leadership [The Wall Street Journal, 2026-12-05] https://finance.yahoo.com/m/a06d02c2-2d03-3943-a56e-a45b411738f2/bank-of-america-investors.html\n• Health Care: Alvotech (ALVO): Alvotech Wins FDA Approval for Simponi Biosimilars GOMOSDI and GOMOSDI VICI [GlobeNewswire, 2026-12-04] https://finance.yahoo.com/healthcare/articles/alvotech-receives-u-fda-approval-164000673.html\n• Industrials: GE Vernova Inc. (GEV): GE Vernova Plunges as Redburn Warns of Gas Turbine Oversupply [GuruFocus.com, 2026-12-04] https://finance.yahoo.com/markets/stocks/articles/ge-vernova-stocks-drop-6-185325867.html\n• Materials: Ecolab Inc. (ECL): Ecolab Raises Quarterly Cash Dividend by 14% to $0.83 per Share [Business Wire, 2026-12-03] https://finance.yahoo.com/markets/stocks/articles/ecolab-increases-cash-dividend-14-213000746.html\n• Energy: Valero Energy Corporation (VLO): Valero Completes $320.5M Acquisition of LyondellBasell's Houston Refinery Site [Business Wire, 2026-12-04] https://finance.yahoo.com/energy/articles/valero-completes-previously-announced-acquisition-133000853.html\n• Utilities: WEC Energy Group, Inc. (WEC): WEC Energy Group Plans 7.1% Dividend Hike for 2027 Amid Higher Guidance [Zacks, 2026-12-04] https://finance.yahoo.com/markets/stocks/articles/wec-energy-group-plans-reward-151100111.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-04",
+        "date": "2026-12-04",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-04/market-brief-daily-2026-12-04.mp3",
+        "mp3_bytes": 7121757,
+        "duration": 437
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
