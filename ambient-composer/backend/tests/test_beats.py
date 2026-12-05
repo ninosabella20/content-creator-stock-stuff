@@ -135,3 +135,69 @@ def test_failed_kaggle_run_reports_the_stage(data_dir, monkeypatch):
     with pytest.raises(jobs.JobError, match="installing ACE-Step"):
         beats._generate_job(lambda p, m: None, b["id"], b["spec"], [])
     assert subprocess  # keep import used
+
+
+def _hanging_kaggle(fake, statuses):
+    """status returns each of ``statuses`` in turn (then repeats the last); records deletes."""
+    seq = list(statuses)
+    deleted = []
+
+    def k(args, env, timeout=300):
+        if args[:2] == ["kernels", "status"]:
+            st = seq.pop(0) if len(seq) > 1 else seq[0]
+            return f'tester/music-studio-beat-maker has status "KernelWorkerStatus.{st}"'
+        if args[:2] == ["kernels", "delete"]:
+            deleted.append(args[2])
+            return "deleted"
+        if args[:2] == ["kernels", "logs"]:
+            return "== stage: checking GPU\n== stage: installing ACE-Step\n"
+        return fake(args, env, timeout)
+    return k, deleted
+
+
+def test_cancel_stops_the_run_on_kaggle(data_dir, monkeypatch):
+    from composer import jobs
+    fake = FakeKaggle(data_dir)
+    k, deleted = _hanging_kaggle(fake, ["QUEUED"])
+    monkeypatch.setattr(beats, "kaggle", k)
+    b = beats.create("x")
+    calls = {"n": 0}
+
+    def fake_sleep(s):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            beats.request_cancel(b["id"])
+    monkeypatch.setattr(beats, "_sleep", fake_sleep)
+    beats.save_kaggle("tester", "test-token")
+    with pytest.raises(jobs.JobError, match="Cancelled.*stopped on Kaggle"):
+        beats._generate_job(lambda p, m: None, b["id"], b["spec"], [])
+    assert deleted == ["tester/music-studio-beat-maker"]
+
+
+def test_queue_timeout_stops_the_run_and_live_stage_is_shown(data_dir, monkeypatch):
+    from composer import jobs
+    fake = FakeKaggle(data_dir)
+    k, deleted = _hanging_kaggle(fake, ["RUNNING"])
+    monkeypatch.setattr(beats, "kaggle", k)
+    monkeypatch.setattr(beats, "_sleep", lambda s: None)
+    clock = {"t": 1000.0}
+
+    def fake_time():
+        clock["t"] += 300.0
+        return clock["t"]
+    monkeypatch.setattr(beats, "_now", fake_time)
+    beats.save_kaggle("tester", "test-token")
+    b = beats.create("x")
+    msgs = []
+    with pytest.raises(jobs.JobError, match="longer than 45 minutes"):
+        beats._generate_job(lambda p, m: msgs.append(m), b["id"], b["spec"], [])
+    assert deleted and any("installing ACE-Step" in m for m in msgs)
+
+
+def test_expired_job_does_nothing_on_kaggle(tmp_path):
+    job = {"job_id": "e1", "caption": "x", "duration": 30, "variations": 1, "expires_at": 1.0}
+    src = kaggle_job.render_script(job).replace('OUT = "/kaggle/working"', f'OUT = "{tmp_path}"')
+    src = src.replace('sh("nvidia-smi")', 'raise AssertionError("must not run")')
+    exec(compile(src, "beat_job.py", "exec"), {"__name__": "__main__"})
+    res = json.loads((tmp_path / "result.json").read_text())
+    assert res["stage"] == "expired" and res["ok"] is False

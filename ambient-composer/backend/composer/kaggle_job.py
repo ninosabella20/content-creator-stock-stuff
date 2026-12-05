@@ -81,6 +81,11 @@ json.dump({"success": bool(getattr(res, "success", bool(out))), "error": getattr
 """
 
 try:
+    if JOB.get("expires_at") and time.time() > JOB["expires_at"]:
+        # Kaggle only started this run after the app had stopped waiting: do nothing
+        STATUS["error"] = "expired: started after the app stopped waiting"
+        stage("expired")
+        raise SystemExit(0)
     stage("checking GPU")
     sh("nvidia-smi")
     stage("installing ACE-Step")
@@ -102,6 +107,8 @@ try:
     STATUS["ok"] = bool(res["beats"])
     STATUS["error"] = None if res["beats"] else (res.get("error") or "the model returned no audio")
     stage("done")
+except SystemExit:
+    pass
 except Exception as e:
     STATUS["ok"] = False
     STATUS["error"] = "%s: %s" % (type(e).__name__, e)

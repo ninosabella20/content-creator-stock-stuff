@@ -80,6 +80,7 @@ export const beatApi = {
     return req<Beat>("POST", `/api/beats/${id}/reference`, fd);
   },
   generate: (id: string) => req<Beat>("POST", `/api/beats/${id}/generate`),
+  cancel: (id: string) => req<Beat>("POST", `/api/beats/${id}/cancel`),
   feedback: (id: string, body: { text: string; chips: string[]; version?: string | null; regenerate?: boolean }) =>
     req<Beat>("POST", `/api/beats/${id}/feedback`, body),
   like: (id: string, vid: string, liked: boolean) => req<Beat>("PATCH", `/api/beats/${id}/versions/${vid}`, { liked }),

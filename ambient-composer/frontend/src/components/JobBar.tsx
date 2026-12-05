@@ -3,7 +3,11 @@ import type { Job } from "../types";
 export function JobBar({ job }: { job: Job }) {
   if (job.status === "done") return null;
   if (job.status === "error")
-    return <div className="banner error">{job.type === "render" ? "Rendering" : "Analysis"} failed: {job.error}</div>;
+    return (
+      <div className="banner error">
+        {job.type === "render" ? "Rendering" : job.type === "generate" ? "Generating" : "Analysis"} failed: {job.error}
+      </div>
+    );
   return (
     <div className="job card">
       <div className="job-top">

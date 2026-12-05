@@ -393,6 +393,13 @@ def beat_generate(bid: str):
     return beats.view(bid)
 
 
+@app.post("/api/beats/{bid}/cancel")
+def beat_cancel(bid: str):
+    _beat(bid)
+    beats.request_cancel(bid)
+    return beats.view(bid)
+
+
 @app.post("/api/beats/{bid}/feedback")
 def beat_feedback(bid: str, body: dict = Body(...)):
     _beat(bid)

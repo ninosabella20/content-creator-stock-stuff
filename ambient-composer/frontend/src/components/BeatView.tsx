@@ -174,6 +174,14 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
       {busy && <div className="banner info"><span className="spinner" /> {busy}</div>}
       {err && <div className="banner error">{err}</div>}
       {beat.job && beat.job.status !== "done" && <JobBar job={{ ...beat.job, type: "generate" }} />}
+      {running && (
+        <div className="row">
+          <button className="btn ghost small danger" onClick={() => {
+            if (confirm("Cancel this run? It is stopped on Kaggle too, so it doesn't use your GPU hours.")) act("Cancelling…", () => beatApi.cancel(bid));
+          }}>Cancel run</button>
+          <span className="muted small">Closing the app doesn't cancel it; use this button.</span>
+        </div>
+      )}
       {beat.job?.status === "error" && beat.last_job?.log && (
         <details className="card"><summary>Kaggle log (last lines)</summary><pre className="mono small log">{beat.last_job.log}</pre></details>
       )}

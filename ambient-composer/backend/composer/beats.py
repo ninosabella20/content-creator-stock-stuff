@@ -24,11 +24,22 @@ from pathlib import Path
 from . import audio_io, jobs, kaggle_job, store
 
 KERNEL_SLUG = "music-studio-beat-maker"
+MAX_QUEUE_S = 90 * 60   # give up if Kaggle hasn't started the run by then
+MAX_RUN_S = 45 * 60     # Kaggle kills the run after this (push --timeout)
+_cancel: set[str] = set()  # beat ids whose running job the user cancelled
+
+
+def request_cancel(bid: str) -> None:
+    _cancel.add(bid)
 _kaggle_lock = threading.Lock()  # one Kaggle job at a time (same notebook)
 
 
 def _sleep(seconds: float) -> None:  # separate so tests can skip the polling delays
     time.sleep(seconds)
+
+
+def _now() -> float:  # separate so tests can simulate a long wait
+    return time.time()
 
 GENRES = ["Hip hop", "Trap", "Lo-fi", "R&B", "Pop", "Drill", "Afrobeats", "Reggaeton", "House", "Techno",
           "Drum and bass", "Synthwave", "Funk", "Soul", "Jazz", "Rock", "Cinematic", "Ambient"]
@@ -300,7 +311,7 @@ def _generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
     caption = build_caption(spec, feedback)
     job = {"job_id": job_id, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
            "timesig": "4", "duration": spec.get("duration", 90), "variations": spec.get("variations", 2),
-           "steps": 8}
+           "steps": 8, "expires_at": time.time() + MAX_QUEUE_S + 5 * 60}
     _set_job_state(bid, job_id, caption=caption)
     progress(0.02, "Waiting for the Kaggle GPU (one job at a time)")
     with _kaggle_lock:
@@ -311,45 +322,19 @@ def _generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
             (td / "beat_job.py").write_text(kaggle_job.render_script(job))
             (td / "kernel-metadata.json").write_text(json.dumps(kaggle_job.kernel_metadata(user, KERNEL_SLUG)))
             progress(0.05, "Sending the job to Kaggle")
-            kaggle(["kernels", "push", "-p", str(td), "--accelerator", "NvidiaTeslaT4"], env, timeout=180)
-        t0 = time.time()
-        t_run = None  # when Kaggle actually started running it
-        stages = [(90, 0.2, "Starting up and installing the music model"), (420, 0.35, "Installing the music model"),
-                  (720, 0.5, "Downloading / loading the model"), (1e9, 0.65, "Generating your beats")]
-        status = "queued"
-        _sleep(20)
-        while True:
-            out = kaggle(["kernels", "status", kid], env, timeout=60)
-            m = re.search(r'has status "([^"]+)"', out)
-            st = (m.group(1) if m else out).lower()
-            now = time.time()
-            if "complete" in st:
-                status = "complete"
-                break
-            if "error" in st or "cancel" in st:
-                status = "error"
-                break
-            if "running" in st:
-                if t_run is None:
-                    t_run = now
-                el = now - t_run
-                for lim, p, msg in stages:
-                    if el < lim:
-                        progress(min(0.85, p + 0.15 * min(1, el / max(lim, 1))),
-                                 f"Running on Kaggle: {msg.lower()} (estimate) · {int(el // 60)} min")
-                        break
-                if el > 45 * 60:
-                    raise jobs.JobError("The Kaggle run took longer than 45 minutes; the app stopped waiting. "
-                                        "Check the notebook's log on Kaggle.")
-            else:  # queued / waiting for a GPU
-                waited = now - t0
-                progress(0.08, f"Waiting in Kaggle's queue for a free GPU · {int(waited // 60)} min "
-                               "(Kaggle's free GPUs can be busy; the run starts by itself)")
-                if waited > 90 * 60:
-                    raise jobs.JobError("Kaggle didn't start the run within 90 minutes (no free GPU). It may still "
-                                        "start later on Kaggle; delete that run there or try again another time. "
-                                        "Also check that your Kaggle account is phone-verified.")
-            _sleep(20)
+            kaggle(["kernels", "push", "-p", str(td), "--accelerator", "NvidiaTeslaT4", "-t", str(MAX_RUN_S)],
+                   env, timeout=180)
+        _cancel.discard(bid)
+        try:
+            status = _wait_for_kaggle(bid, kid, env, progress)
+        except BaseException as e:
+            # stop the run on Kaggle so it doesn't use GPU hours after we gave up
+            progress(0.9, "Stopping the run on Kaggle")
+            _stop_on_kaggle(kid, env)
+            if isinstance(e, jobs.JobError):
+                raise jobs.JobError(str(e) + " The run was stopped on Kaggle (its notebook was removed; "
+                                    "it is recreated next time).") from e
+            raise
         progress(0.88, "Downloading the results")
         dl = beats_dir() / bid / "incoming" / job_id
         dl.mkdir(parents=True, exist_ok=True)
@@ -368,6 +353,78 @@ def _generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
     shutil.rmtree(dl, ignore_errors=True)
     return {"versions": added}
 
+
+
+def _wait_for_kaggle(bid: str, kid: str, env: dict, progress) -> str:
+    """Poll Kaggle until the run completes or fails; returns 'complete' or 'error'."""
+    t0 = _now()
+    t_run = None  # when Kaggle actually started running it
+    stages = [(90, 0.2, "Starting up and installing the music model"), (420, 0.35, "Installing the music model"),
+              (720, 0.5, "Downloading / loading the model"), (1e9, 0.65, "Generating your beats")]
+    status = "queued"
+    last_logs = 0.0
+    _sleep(20)
+    while True:
+        if bid in _cancel:
+            _cancel.discard(bid)
+            raise jobs.JobError("Cancelled.")
+        out = kaggle(["kernels", "status", kid], env, timeout=60)
+        m = re.search(r'has status "([^"]+)"', out)
+        st = (m.group(1) if m else out).lower()
+        now = _now()
+        if "complete" in st:
+            status = "complete"
+            break
+        if "error" in st or "cancel" in st:
+            status = "error"
+            break
+        if "running" in st:
+            if t_run is None:
+                t_run = now
+            el = now - t_run
+            if el > MAX_RUN_S + 120:
+                raise jobs.JobError("The Kaggle run took longer than 45 minutes.")
+            if now - last_logs > 45:
+                last_logs = now
+                live = _live_stage(kid, env)
+                if live:
+                    progress(min(0.85, {"checking GPU": 0.2, "installing ACE-Step": 0.3, "downloading the model": 0.5,
+                                        "generating": 0.7}.get(live, 0.6)),
+                             f"Running on Kaggle: {live} · {int(el // 60)} min")
+                    _sleep(20)
+                    continue
+            for lim, p, msg in stages:
+                if el < lim:
+                    progress(min(0.85, p + 0.15 * min(1, el / max(lim, 1))),
+                             f"Running on Kaggle: {msg.lower()} (estimate) · {int(el // 60)} min")
+                    break
+        else:  # queued / waiting for a GPU
+            waited = now - t0
+            progress(0.08, f"Waiting in Kaggle's queue for a free GPU · {int(waited // 60)} min "
+                           "(Kaggle's free GPUs can be busy; the run starts by itself)")
+            if waited > MAX_QUEUE_S:
+                raise jobs.JobError("Kaggle didn't give the run a GPU within 90 minutes (its free GPUs are busy). "
+                                    "Try again later.")
+        _sleep(20)
+    return status
+
+
+def _live_stage(kid: str, env: dict) -> str | None:
+    """Last '== stage:' line from the live Kaggle log (None if unavailable)."""
+    try:
+        out = kaggle(["kernels", "logs", kid], env, timeout=60)
+    except Exception:  # noqa: BLE001 - logs are a nice-to-have
+        return None
+    found = re.findall(r"== stage: ([\w \-]+)", out)
+    return found[-1].strip() if found else None
+
+
+def _stop_on_kaggle(kid: str, env: dict) -> None:
+    """Best effort: deleting the app's notebook removes its queued/running run."""
+    try:
+        kaggle(["kernels", "delete", kid, "-y"], env, timeout=120)
+    except Exception:  # noqa: BLE001
+        pass
 
 def _set_job_state(bid: str, job_id: str, **kw) -> None:
     def upd(d):
