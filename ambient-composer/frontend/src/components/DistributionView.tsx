@@ -7,7 +7,7 @@ import { JobBar } from "./JobBar";
 
 const GENRES = ["Hip-Hop/Rap", "R&B/Soul", "Electronic", "Dance", "Pop", "Instrumental", "Lo-Fi", "Jazz", "Soundtrack",
   "Ambient", "Rock", "Alternative", "Latin", "Reggae", "World"];
-const KIND_ICON: Record<string, string> = { full: "whole song", edit: "cut", fade: "fade-out" };
+const KIND_ICON: Record<string, string> = { full: "whole song", edit: "cut", fade: "early ending, rings out" };
 
 /** #/albums: your releases. */
 export function DistributionList({ go }: { go: (h: string) => void }) {
@@ -106,8 +106,9 @@ export function AlbumEditor({ aid, go }: { aid: string; go: (h: string) => void 
         </div>
         <p className="muted small">
           Each song is shortened by taking whole phrases out of its middle with a beat-matched crossfade, so it keeps its own
-          intro and ending. Rules: every length different, none over 3:00, at most one around 3:00 (2:55+), at most one
-          under 2:00, and your favourite (★) is one of the longest. The order is chosen for flow: matching keys and tempos,
+          intro and ending. Rules: every length different, all between 2:40 and 7:00, at most one around 7:00 (6:55+), and
+          your favourite (★) is one of the longest. Where a cut song would stop abruptly, it winds down, stops on the beat
+          and rings out. The order is chosen for flow: matching keys and tempos,
           an energy build to about two thirds of the way, and your favourite in the first three.
         </p>
         {picker && <SourcePicker album={a} onAdd={(items) => { setPicker(false); act(() => albumApi.addTracks(aid, items)); }} />}

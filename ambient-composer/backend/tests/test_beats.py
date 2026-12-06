@@ -34,8 +34,8 @@ def test_run_list_then_run_all_then_regenerate(live):
     c = TestClient(app)
     a = c.post("/api/beats", json={"name": "Test beat"}).json()["id"]
     b = c.post("/api/beats", json={"name": "Second"}).json()["id"]
-    c.patch(f"/api/beats/{a}", json={"genres": ["Trap"], "moods": ["Dark"], "variations": 2, "duration": 30})
-    c.patch(f"/api/beats/{b}", json={"genres": ["House"], "variations": 1, "duration": 60})
+    c.patch(f"/api/beats/{a}", json={"genres": ["Trap"], "moods": ["Dark"], "variations": 2, "duration": 180})
+    c.patch(f"/api/beats/{b}", json={"genres": ["House"], "variations": 1, "duration": 240})
 
     # no session yet: Generate puts the beat on the run list instead of waiting in a queue
     v = c.post(f"/api/beats/{a}/generate").json()
@@ -126,8 +126,8 @@ def test_slow_queue_is_fine_while_builds_keep_finishing(live, monkeypatch):
     clock = {"t": 0.0}
     monkeypatch.setattr(beats, "_now", lambda: clock["t"])
     b = beats.create("x")
-    beats.set_spec(b["id"], {"variations": 1, "duration": 30})
-    ahead = [{"job_id": f"other{i}", "caption": "x", "duration": 30, "variations": 1} for i in range(3)]
+    beats.set_spec(b["id"], {"variations": 1, "duration": 180})
+    ahead = [{"job_id": f"other{i}", "caption": "x", "duration": 180, "variations": 1} for i in range(3)]
     kaggle_live.enqueue_many(beats.kaggle, *beats._kaggle_env(), [(j, None) for j in ahead])
     step = live.notebook.step
 

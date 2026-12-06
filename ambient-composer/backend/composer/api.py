@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 import time
 
-from . import album, audio_io, beats, jobs, providers, service, store, tagging, vocal_remover
+from . import album, audio_io, beats, jobs, providers, service, singing, store, tagging, vocal_remover
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -785,6 +785,114 @@ def albums_kit(aid: str):
     from urllib.parse import quote
     return Response(data, media_type="application/zip",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
+
+
+# -------------------------------------------------------------- singing studio
+def _sing(sid: str) -> dict:
+    try:
+        return singing.view(sid)
+    except KeyError:
+        raise HTTPException(404, "Unknown song")
+
+
+@app.get("/api/singing")
+def singing_list():
+    return {"sessions": singing.list_sessions()}
+
+
+@app.post("/api/singing")
+def singing_create(body: dict = Body(default={})):
+    return singing.create(body.get("name") or "")
+
+
+@app.get("/api/singing/{sid}")
+def singing_get(sid: str):
+    return _sing(sid)
+
+
+@app.patch("/api/singing/{sid}")
+def singing_patch(sid: str, body: dict = Body(...)):
+    _sing(sid)
+    singing.edit(sid, body)
+    return _sing(sid)
+
+
+@app.delete("/api/singing/{sid}")
+def singing_delete(sid: str):
+    _sing(sid)
+    singing.delete(sid)
+    return {"ok": True}
+
+
+@app.post("/api/singing/{sid}/inputs/{slot}")
+def singing_upload(sid: str, slot: str, file: UploadFile = File(...)):
+    _sing(sid)
+    if slot not in singing.SLOTS:
+        raise HTTPException(404, "Unknown slot")
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    tmp = _save_upload(file)
+    try:
+        singing.set_input(sid, slot, file.filename or slot, tmp)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return _sing(sid)
+
+
+@app.post("/api/singing/{sid}/inputs/inst/beat")
+def singing_from_beat(sid: str, body: dict = Body(...)):
+    _sing(sid)
+    try:
+        singing.set_instrumental_from_beat(sid, body.get("bid", ""), body.get("vid", ""))
+    except KeyError:
+        raise HTTPException(404, "Unknown beat version")
+    return _sing(sid)
+
+
+@app.delete("/api/singing/{sid}/inputs/{slot}")
+def singing_remove(sid: str, slot: str):
+    _sing(sid)
+    singing.remove_input(sid, slot)
+    return _sing(sid)
+
+
+@app.get("/api/singing/{sid}/inputs/{slot}.{ext}")
+def singing_input_file(sid: str, slot: str, ext: str):
+    _sing(sid)
+    try:
+        f = singing.input_file(sid, slot, ext)
+    except KeyError:
+        raise HTTPException(404, "Not there")
+    return FileResponse(f, media_type="audio/mpeg" if ext == "mp3" else "application/json",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/singing/{sid}/make")
+def singing_make(sid: str):
+    _sing(sid)
+    singing.start_make(sid)
+    return _sing(sid)
+
+
+@app.get("/api/singing/{sid}/out/{name}")
+def singing_out(sid: str, name: str):
+    _sing(sid)
+    try:
+        f = singing.out_file(sid, name)
+    except KeyError:
+        raise HTTPException(404, "Not ready")
+    types = {"mp3": "audio/mpeg", "flac": "audio/flac", "json": "application/json"}
+    return FileResponse(f, media_type=types[name.rsplit(".", 1)[1]], headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/singing/{sid}/download/{what}.{fmt}")
+def singing_download(sid: str, what: str, fmt: str):
+    _sing(sid)
+    try:
+        f, name = singing.export(sid, what, fmt)
+    except KeyError:
+        raise HTTPException(404, "Not ready")
+    return FileResponse(f, media_type={"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac"}[fmt],
+                        filename=name)
 
 
 @app.get("/api/jobs/{jid}")

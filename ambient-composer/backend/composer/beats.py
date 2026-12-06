@@ -154,7 +154,14 @@ def update(bid: str, fn) -> dict:
         return d
 
 
-DEFAULT_SPEC = {"genres": ["Hip hop"], "moods": ["Chill"], "bpm": None, "key": "", "duration": 90,
+MIN_LENGTH, MAX_LENGTH = 180, 420  # 3 to 7 minutes per version
+
+
+def clamp_length(seconds) -> int:
+    return int(min(MAX_LENGTH, max(MIN_LENGTH, int(seconds or MIN_LENGTH))))
+
+
+DEFAULT_SPEC = {"genres": ["Hip hop"], "moods": ["Chill"], "bpm": None, "key": "", "duration": 180,
                 "instruments": "", "description": "", "variations": 2}
 
 
@@ -195,7 +202,7 @@ def set_spec(bid: str, spec: dict) -> dict:
         if "key" in spec:
             s["key"] = str(spec["key"] or "")[:20]
         if "duration" in spec:
-            s["duration"] = int(min(180, max(20, int(spec["duration"]))))
+            s["duration"] = clamp_length(spec["duration"])
         if "instruments" in spec:
             s["instruments"] = str(spec["instruments"] or "")[:200]
         if "description" in spec:
@@ -426,7 +433,7 @@ def run_list_remove(bid: str) -> dict:
 
 def _minutes(spec: dict) -> float:
     """Rough GPU minutes for one build: ~2.5 min per 3 min of audio, plus a little per job."""
-    return 0.3 + spec.get("variations", 2) * spec.get("duration", 90) / 180 * 2.5
+    return 0.3 + spec.get("variations", 2) * clamp_length(spec.get("duration")) / 180 * 2.5
 
 
 def run_list_view() -> dict:
@@ -564,7 +571,7 @@ def _prepare_job(bid: str) -> tuple[dict, Path | None]:
     job_id = uuid.uuid4().hex[:8]
     caption = build_caption(spec, d["feedback"], model_caption(d))
     job = {"job_id": job_id, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
-           "duration": spec.get("duration", 90), "variations": spec.get("variations", 2), "created": time.time()}
+           "duration": clamp_length(spec.get("duration")), "variations": spec.get("variations", 2), "created": time.time()}
     ref = _path(bid) / "reference.mp3"
     use_ref = bool(spec.get("use_reference_audio") and ref.exists())
     _set_job_state(bid, job_id, caption=caption)

@@ -436,3 +436,26 @@ a { color: var(--accent); }
   .copy-label { grid-column: 1 / -1; }
   .album-cover { width: 120px; height: 120px; }
 }
+
+/* ---------------------------------------------------------------- singing studio */
+.tools { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 1500px) { .tools { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 1100px) { .tools { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 800px) { .tools { grid-template-columns: 1fr; } }
+.tool-card.sing-tool { background: linear-gradient(140deg, rgba(156, 207, 216, 0.14), rgba(196, 167, 231, 0.05) 60%, transparent); border-color: rgba(156, 207, 216, 0.35); }
+.sing h3 { margin: 0; }
+.sing h4 { margin: 10px 0 0; font-size: 14px; }
+.sing-slot { border: 1px dashed var(--line-2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.sing-slot.filled { border-style: solid; background: rgba(255, 255, 255, 0.02); }
+.sing-slot-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sing-slot-head .grow { min-width: 180px; }
+.tempo-row { gap: 6px; }
+.bpm-input { width: 72px; padding: 4px 8px; }
+.beat-picker { max-height: 260px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.sing-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+@media (max-width: 800px) { .sing-settings { grid-template-columns: 1fr; } }
+.sing-slider { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.sing-slider input { width: 100%; }
+.sing-place { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.nudges .btn { padding: 3px 8px; }
+.cut-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }

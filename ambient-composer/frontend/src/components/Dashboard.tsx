@@ -48,6 +48,17 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
             <button className="btn primary" onClick={newBeat}>New beat</button>
           </div>
         </div>
+        <div className="tool-card sing-tool">
+          <div className="tool-kicker">Vocals</div>
+          <h2>Singing Studio</h2>
+          <p className="muted">
+            Sing over a beat: your take (plus up to 3 background vocals) is put in time, tuned to the beat's key, cleaned of
+            way-off notes and mixed into a finished song.
+          </p>
+          <div className="create">
+            <button className="btn primary" onClick={() => go("#/singing")}>Open Singing Studio</button>
+          </div>
+        </div>
         <div className="tool-card">
           <div className="tool-kicker">Remix</div>
           <h2>Remix</h2>

@@ -526,3 +526,65 @@ export interface AlbumSource {
   genres: string[];
   versions: { vid: string; number: number; duration: number; liked: boolean; bpm: number | null; key: string | null }[];
 }
+
+// ------------------------------------------------------------ singing studio
+export type SingSlot = "inst" | "lead" | "bv1" | "bv2" | "bv3";
+export interface SingInput {
+  name: string;
+  duration: number;
+  token: string;
+  clipped: number;
+  from_video?: boolean;
+  bid?: string;
+  vid?: string;
+  bpm?: number | null;
+}
+export interface SingSettings {
+  style: "natural" | "medium" | "hard";
+  strictness: "off" | "gentle" | "strict";
+  tighten: boolean;
+  vocal_db: number;
+  bv_db: number;
+  reverb: number;
+}
+export interface SingVocalReport {
+  offset: number;
+  auto_offset: number;
+  bleed: boolean;
+  cleaned: boolean;
+  how: string;
+  sure: boolean;
+  alternatives: number[];
+  phrases: number;
+  tightened: number;
+  notes: number;
+  cut_notes: number;
+  median_cents_off: number;
+  lost_end: number;
+  lost_start: number;
+}
+export interface SingCut { slot: SingSlot; start: number; end: number; why: string; n: number }
+export interface SingResult {
+  made: number;
+  key: { label: string; tonic: number | null; mode: string | null; confidence: number };
+  tempo: number;
+  vocals: Partial<Record<SingSlot, SingVocalReport>>;
+  cuts: SingCut[];
+  lufs: number;
+  duration: number;
+  settings: SingSettings;
+}
+export interface SingSession {
+  id: string;
+  name: string;
+  inputs: Partial<Record<SingSlot, SingInput>>;
+  settings: SingSettings;
+  nudge: Partial<Record<SingSlot, number>>;
+  result: SingResult | null;
+  stale: boolean;
+  updated: number;
+  job?: Job;
+  separation: { installed: boolean };
+  instrumental?: { tempo: number; key: string; beat: number };
+}
+export interface SingListItem { id: string; name: string; updated: number; inputs: SingSlot[]; done: boolean }

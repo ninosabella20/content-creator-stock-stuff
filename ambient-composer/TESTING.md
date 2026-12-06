@@ -84,13 +84,48 @@ Automated (`tests/test_album.py`, full-length synthetic songs from `tools/make_t
 tempo locks to the generated BPM; downbeats are found from chord changes (a four-on-the-floor kick
 alone can't show the bar line); every cut lands within 60 ms of a bar line and keeps 16 s of intro
 and outro; the rendered length matches the plan, loudness is −14 ± 0.3 LUFS and peaks stay under
-−1 dB; the original ending survives the edit; lengths follow every rule over several plans and
-re-planning varies them; the rule checker catches each broken rule; the favourite lands in the first
+−1 dB; the original ending survives the edit; lengths follow every rule (2:40–7:00, one at most at 6:55+,
+all different, favourite among the longest) over several plans with 3:20–7:00 test songs, and
+re-planning varies them; endings (an early ending, and a song that stops dead mid-bar) stop exactly
+on a bar line, ring for at least 2.5 s, never drop more than 8 dB per 100 ms while audible, fall by
+over 20 dB, and reach silence at the last sample, with the planned length kept; the rule checker catches each broken rule; the favourite lands in the first
 three; the API flow covers adding songs (no duplicates), titles with banned words, a rule-breaking
 length blocking the files, 16-bit 44.1 kHz stereo FLAC with tags, a small non-square cover becoming
 3000 × 3000 with a warning, the release info and the kit zip, and a manual reorder. Checked end to end
 in a browser at desktop and phone width (no console errors). **Not verified:** how the cuts sound on
 real ACE-Step songs (only synthetic ones here), and RouteNote's current upload form.
+
+## Singing Studio
+
+Automated (`tests/test_singing.py`; synthetic singer from `tools/make_test_beats.singer`: a harmonic
+voice with formants and vibrato singing chord tones, every note a known amount out of tune):
+* PSOLA moves notes 35–45 cents off to within 15 cents and keeps the length and level.
+* A note a semitone outside the key is cut, but kept and tuned to it when the backing plays that
+  note; a note that never settles is cut; nothing is cut with cutting set to *Never*.
+* Placement without bleed: a full take with 120 ms latency is placed within 20 ms; a 30-s take
+  recorded on its own lands at the right spot (39.5 s) or among the offered alternatives.
+* Bleed: the beat in the recording (through a simulated room) gives the exact lag (1.234 s, within
+  1 ms); a clean vocal shows no bleed.
+* Tightening pulls a phrase sung 45 ms late back by 30–60 ms; vocals already on the grid aren't moved
+  (checked for trap, house and boom-bap).
+* Whole flow through the API: tempo and key of an uploaded beat with no BPM given (124 BPM, C major),
+  lead placed within 20 ms (80 ms latency), background vocal at 0, exactly the two planted bad notes
+  cut among ~100, −14 LUFS, peaks under −1 dB, tuned vocals typically under 12 cents off, all
+  downloads; a manual nudge marks the song out of date and the next make uses it; removing a vocal.
+
+Defects found and fixed: the beat grid ran 26–29 ms late (onset-detector lag), so it's now fitted
+as one straight line and phased on the same 10 ms detector as the vocals; uploaded beats were read at
+2/3 or 4/5 of their tempo (busy hi-hats), so the tempo now also has to fit chord changes on bar lines
+(78–160 BPM, with ×2 / ÷2 in the page); a wobbling note was split into short "notes" that each looked
+steady, so pitch speed over 250 ms is now checked too; a silent lead-in was reported as "cut".
+
+Browser (beat with a 0.7-s-late lead that has the beat bleeding into it, plus a harmony): bleed found
+and lined up exactly, beat taken out, hard tuning, cut list merged into stretches, nudge marks the song
+out of date, phone width without sideways scrolling, no console errors. **Not verified:** real
+recorded vocals over a real beat, by ear (only separated vocals from one real song were tracked: a
+professional singer got 0 cuts with the Best separation and 1 with Fast). The synthetic voice through
+the separator came out fragmented; real voices separate far better, but a take with a loud beat
+bleeding in is the hardest case, so headphones give the cleanest result.
 
 ## Beat Maker run list
 
@@ -101,7 +136,8 @@ the notebook deletes their files; with the session up, Regenerate goes straight 
 cancelled before it starts never runs; a long line of builds ahead doesn't time out as long as they
 keep finishing, while a silent session gives up after 40 minutes. Checked in a browser at desktop and
 phone width (no console errors). **Not verified on Kaggle yet:** the notebook's new idle timer (30 min
-after the last build) and its file tidying.
+after the last build) and its file tidying, and 4–7 minute versions (ACE-Step 1.5 supports up to
+10 min; T4 memory for a 7-minute song is untested, and versions that long are made one at a time).
 
 ## Beat Maker reference tracks
 

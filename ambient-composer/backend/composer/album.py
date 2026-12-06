@@ -12,7 +12,7 @@ Planning a release, for every track:
   surroundings sound alike (the cut is beat-aligned and crossfaded, so the song keeps its own intro and
   ending), or, as a weaker fallback, ending early on a bar line with a fade
 * lengths are then chosen together under the release rules: all different (at least 3 s apart), none
-  over 3:00, at most one at 2:55 or longer, at most one under 2:00, the favourite among the longest
+  under 2:40 or over 7:00, at most one at 6:55 or longer, the favourite among the longest
 * the order is chosen for flow: neighbouring keys and tempos that fit, end-to-start levels that match,
   and an energy arc that builds to about two thirds of the way and settles at the end; the favourite
   lands in the first three
@@ -40,10 +40,9 @@ from .audio_io import SR
 from .compat import key_relation
 from .service import UserError
 
-MAX_LEN = 180.0        # 3:00
-LONG_LEN = 175.0       # 2:55 and up counts as "the 3-minute one" (at most one)
-SHORT_LEN = 120.0      # under 2:00 (at most one)
-MIN_LEN = 90.0
+MAX_LEN = 420.0        # 7:00
+LONG_LEN = 415.0       # 6:55 and up counts as "the 7-minute one" (at most one)
+MIN_LEN = 160.0        # 2:40
 MIN_GAP = 3            # seconds between any two track lengths
 TAIL = 0.4             # silence after the last sound
 TARGET_LUFS = -14.0    # Spotify's playback level; every track gets the same
@@ -324,7 +323,7 @@ def options(a: dict) -> list[dict]:
             best[o["length"]] = o
 
     if content + TAIL <= MAX_LEN:
-        offer({"kind": "full", "length": content + TAIL, "score": 1.0, "why": "the whole song, untouched"})
+        offer({"kind": "full", "length": content + TAIL, "score": 1.0, "why": "the whole song" + (", with a ring-out added where it stops abruptly" if a.get("abrupt_end") else ", untouched")})
     bars, F = a["bars"], a["feats"]
     nb = len(F)
     if nb >= 12:
@@ -363,7 +362,8 @@ def options(a: dict) -> list[dict]:
                 score = 0.97 * (s ** 1.5) * _phrase_weight(j - i) * aligned
                 offer({"kind": "edit", "length": L, "score": round(score, 4), "cut": [bars[i], bars[j]],
                        "why": f"{j - i} bars from {_mmss(bars[i] - a['start'])} to {_mmss(bars[j] - a['start'])} "
-                              "taken out, beat-matched crossfade"})
+                              "taken out, beat-matched crossfade"
+                              + ("; its abrupt ending gets a ring-out" if a.get("abrupt_end") else "")})
     # fallback: end early on a bar line with a fade over the last 2 bars
     bar_len = 4 * a["beat"]
     for i, b in enumerate(bars):
@@ -373,11 +373,11 @@ def options(a: dict) -> list[dict]:
         L = end - a["start"] + TAIL
         if L >= MIN_LEN:
             offer({"kind": "fade", "length": L, "score": 0.5 if i % 4 == 0 else 0.42, "end": b, "fade": 2 * bar_len,
-                   "why": f"ends at {_mmss(end - a['start'])} with a 2-bar fade-out"})
+                   "why": f"ends at {_mmss(end - a['start'])}: winds down, stops on the beat and rings out"})
     if not bars:
         for t in np.arange(MIN_LEN - TAIL, min(MAX_LEN, content), 1.0):
             offer({"kind": "fade", "length": t + TAIL, "score": 0.35, "end": a["start"] + t - 3, "fade": 3.0,
-                   "why": f"ends at {_mmss(t)} with a fade-out"})
+                   "why": f"ends at {_mmss(t)}: winds down and rings out"})
     return sorted(best.values(), key=lambda o: o["length"])
 
 
@@ -398,16 +398,16 @@ def _check(lens: dict[str, int], fav: str | None) -> list[str]:
     out = []
     vals = sorted(lens.values())
     if any(v > MAX_LEN for v in vals):
-        out.append("A track is longer than 3:00.")
+        out.append("A track is longer than 7:00.")
+    if any(v < MIN_LEN for v in vals):
+        out.append("A track is shorter than 2:40.")
     if sum(v >= LONG_LEN for v in vals) > 1:
-        out.append("More than one track is 2:55 or longer (only one may be about 3 minutes).")
-    if sum(v < SHORT_LEN for v in vals) > 1:
-        out.append("More than one track is under 2:00.")
+        out.append("More than one track is 6:55 or longer (only one may be about 7 minutes).")
     if any(b - a < MIN_GAP for a, b in zip(vals, vals[1:])):
         out.append(f"Two tracks are within {MIN_GAP} seconds of each other; every length should be different.")
     if fav in lens:
         k = max(1, min(3, math.ceil(len(vals) / 3)))
-        if lens[fav] < sorted(vals, reverse=True)[k - 1] or lens[fav] < SHORT_LEN:
+        if lens[fav] < sorted(vals, reverse=True)[k - 1]:
             out.append("Your favourite isn't one of the longest tracks.")
     return out
 
@@ -428,10 +428,8 @@ def choose_lengths(opts: dict[str, list[dict]], fav: str | None, seed: int = 0) 
         q = sum(o["score"] + taste[(t, o["length"])] for t, o in sel.items()) / n
         vals = sorted(lens.values())
         gap = min((b - a for a, b in zip(vals, vals[1:])), default=10)
-        spread = 0.12 * min(gap, 8) / 8 + 0.1 * min(1.0, (vals[-1] - vals[0]) / 45) if n > 1 else 0
-        # the one short track should still feel like a song: aim for 1:45-1:59 rather than 1:30
-        short = sum(0.3 * max(0, 105 - v) / 15 for v in vals if v < SHORT_LEN)
-        favb = -short
+        spread = 0.12 * min(gap, 8) / 8 + 0.1 * min(1.0, (vals[-1] - vals[0]) / 90) if n > 1 else 0
+        favb = 0.0
         if fav in lens:
             favb += 0.25 if lens[fav] == vals[-1] else 0.12
         return q + spread + favb
@@ -442,8 +440,7 @@ def choose_lengths(opts: dict[str, list[dict]], fav: str | None, seed: int = 0) 
         for o in opts[t]:
             lens = dict(others, **{t: o["length"]})
             vals = sorted(lens.values())
-            if any(b - a < MIN_GAP for a, b in zip(vals, vals[1:])) or sum(v >= LONG_LEN for v in vals) > 1 \
-                    or sum(v < SHORT_LEN for v in vals) > 1:
+            if any(b - a < MIN_GAP for a, b in zip(vals, vals[1:])) or sum(v >= LONG_LEN for v in vals) > 1:
                 continue
             good.append(o)
         return good
@@ -452,17 +449,29 @@ def choose_lengths(opts: dict[str, list[dict]], fav: str | None, seed: int = 0) 
     for restart in range(12):
         sel = {}
         order = sorted(ids, key=lambda t: (t != fav, rng.random()))
-        span = np.linspace(124, 172, num=max(n, 2))
-        targets = list(span)
-        rng.shuffle(targets)
+        hi = MAX_LEN - 10
+        free = set()  # tracks allowed to be longer than the favourite
+        if fav in opts:
+            # the favourite first, as long as it can well be; then all but (k - 1) others stay below it
+            good = opts[fav]
+            sel[fav] = max(good, key=lambda o: o["score"] * 0.6 + o["length"] / MAX_LEN + rng.random() * 0.05)
+            k = max(1, min(3, math.ceil(n / 3)))
+            others = [t for t in ids if t != fav]
+            free = set(rng.sample(others, min(k - 1, len(others)))) if restart % 2 else set()
+            hi = sel[fav]["length"] - MIN_GAP
+        capped = [t for t in order if t != fav and t not in free]
+        span = list(np.linspace(MIN_LEN + 2, max(MIN_LEN + 2, hi), num=max(len(capped), 2)))
+        rng.shuffle(span)
         for t in order:
+            if t in sel:
+                continue
             good = feasible_pick(t, sel) or opts[t]
-            if t == fav:
-                pick = max(good, key=lambda o: o["score"] * 0.6 + o["length"] / MAX_LEN + rng.random() * 0.05)
+            if t in free or fav not in opts:
+                tgt = rng.uniform(MIN_LEN + 5, MAX_LEN - 10) if t in free else (span.pop() if span else hi)
             else:
-                tgt = targets.pop() if targets else rng.uniform(122, 172)
-                pick = max(good, key=lambda o: o["score"] - abs(o["length"] - tgt) / 40 + rng.random() * 0.05)
-            sel[t] = pick
+                good = [o for o in good if o["length"] <= hi] or good
+                tgt = span.pop() if span else hi
+            sel[t] = max(good, key=lambda o: o["score"] - abs(o["length"] - tgt) / 120 + rng.random() * 0.05)
         v = total(sel)
         for _ in range(4):  # improve one track at a time
             changed = False
@@ -577,7 +586,7 @@ def _plan_job(progress, aid: str, seed: int) -> dict:
         an[t["id"]] = analyse(t["bid"], t["vid"])
         opts[t["id"]] = options(an[t["id"]])
         if not opts[t["id"]]:
-            raise jobs.JobError(f"“{t['title']}” is too short for an album track (under 1:30).")
+            raise jobs.JobError(f"“{t['title']}” is too short for an album track (under 2:40).")
     progress(0.88, "Choosing lengths")
     fav = d.get("favorite")
     sel = choose_lengths(opts, fav, seed)
@@ -613,6 +622,67 @@ def _option_menu(opts: list[dict], chosen: dict | None, n: int = 14) -> list[dic
     return sorted(pick, key=lambda o: o["length"])
 
 
+RING_MIN = 2.5   # seconds the last hit gets to ring out
+WIND_BARS = 2    # bars of winding down before it
+
+
+def _ring_out(x: np.ndarray, stop: int, beat: float) -> np.ndarray:
+    """A smooth ending that keeps the length: the music winds down over the last bars (a little
+    quieter and darker), stops on the downbeat at ``stop``, and that hit rings out into silence."""
+    n = len(x)
+    out = x.copy()
+    bs = int(beat * SR)
+    w0 = max(0, stop - WIND_BARS * 4 * bs)
+    # wind down: ease the level ~6 dB and close a low-pass towards the stop
+    if stop > w0:
+        ramp = np.zeros(n, np.float32)
+        ramp[w0:stop] = (np.sin(np.linspace(0, np.pi / 2, stop - w0)) ** 2)
+        ramp[stop:] = 1.0
+        dark = dsp.lowpass(out, 1400, 2)
+        out = out * (1 - 0.55 * ramp[:, None]) + dark * (0.55 * ramp[:, None])
+        out = out * (10 ** (-6 * ramp / 20))[:, None]
+    # the final hit: one beat of the downbeat, faded with an equal-power curve
+    hold = min(bs, n - stop)
+    dry = np.zeros_like(out)
+    dry[:stop] = out[:stop]
+    dry[stop: stop + hold] = out[stop: stop + hold] * dsp.equal_power_out(hold)[:, None]
+    # its tail: a dark reverb of the last half beat into the hit, ringing to the end
+    a0 = max(0, stop - bs // 2)
+    src = np.zeros((n - a0, 2), np.float32)
+    src[: stop + hold - a0] = out[a0: stop + hold] * np.hanning(stop + hold - a0)[:, None]
+    ring_s = (n - stop) / SR
+    wet = dsp.reverb(src, seconds=max(1.5, ring_s * 1.3), wet=1.0, predelay=0.01, damping=0.8)
+    wet = wet - src * 0.5  # reverb() keeps half the dry signal; only the tail is wanted here
+    env = np.ones(len(wet), np.float32)
+    nf = int(ring_s * 0.45 * SR)
+    env[-nf:] = np.cos(np.linspace(0, np.pi / 2, nf)) ** 2  # reaches silence exactly at the end
+    hit = out[stop: stop + hold]
+    tail_hit = wet[stop - a0: stop - a0 + hold]
+    lvl = np.sqrt((hit ** 2).mean() + 1e-12) / (np.sqrt((tail_hit ** 2).mean()) + 1e-12)
+    dry[a0:] += wet * env[:, None] * min(4.0, 0.6 * lvl)
+    return dry.astype(np.float32)
+
+
+def _bar_positions(a: dict, o: dict) -> np.ndarray:
+    """Bar lines in the rendered track's timeline (seconds from its start)."""
+    b = np.asarray(a["bars"], float)
+    if o["kind"] == "edit":
+        c0, c1 = o["cut"]
+        b = np.r_[b[b < c0], b[b >= c1] - (c1 - c0)]
+    return b - a["start"]
+
+
+def ending_point(a: dict, o: dict, total: float) -> float | None:
+    """Where the music stops and rings out (seconds into the track), or None to keep the song's own ending."""
+    if o["kind"] != "fade" and not a.get("abrupt_end"):
+        return None
+    bars = _bar_positions(a, o)
+    ok = bars[(bars <= total - RING_MIN) & (bars > 8)]
+    if len(ok):
+        return float(ok[-1])
+    return max(1.0, total - RING_MIN - 1.0)
+
+
 def render_track(x: np.ndarray, a: dict, o: dict) -> np.ndarray:
     seg = x[int(a["start"] * SR): int(a["end"] * SR)].astype(np.float32)
     if o["kind"] == "edit":
@@ -624,17 +694,14 @@ def render_track(x: np.ndarray, a: dict, o: dict) -> np.ndarray:
         fo, fi = dsp.equal_power_out(2 * h), dsp.equal_power_in(2 * h)
         seg = np.concatenate([seg[: c0 - h], out_part * fo[:, None] + in_part * fi[:, None], seg[c1 + h:]])
     elif o["kind"] == "fade":
-        end = int((o["end"] - a["start"] + o["fade"]) * SR)
-        seg = seg[:end].copy()
-        nf = min(len(seg), int(o["fade"] * SR))
-        seg[-nf:] *= (np.cos(np.linspace(0, np.pi / 2, nf)) ** 2)[:, None]
+        seg = seg[: int((o["end"] - a["start"] + o["fade"]) * SR)]
     seg = seg.copy()
     nin = int(0.005 * SR)
     seg[:nin] *= np.linspace(0, 1, nin)[:, None]
-    if o["kind"] != "fade" and a.get("abrupt_end"):
-        nf = min(len(seg) // 4, int(1.2 * SR))
-        seg[-nf:] *= (np.cos(np.linspace(0, np.pi / 2, nf)) ** 2)[:, None]
     seg = np.concatenate([seg, np.zeros((int(TAIL * SR), 2), np.float32)])
+    stop = ending_point(a, o, len(seg) / SR)
+    if stop is not None:
+        seg = _ring_out(seg, int(stop * SR), a["beat"])
     lufs = dsp.loudness(seg)
     gain = min(9.0, TARGET_LUFS - lufs) if lufs > -60 else 0.0
     seg = dsp.limiter(seg * 10 ** (gain / 20), -1.0, true_peak=True)
@@ -757,8 +824,8 @@ def checks(d: dict) -> list[dict]:
     bad = [t["title"] for t in d["tracks"] if BANNED_IN_TITLES.search(t["title"])]
     add(not bad, "Titles don't use words stores reject (feat., remix, cover, type beat…)"
         + (f": fix {', '.join(bad)}" if bad else ""))
-    add(d.get("plan") and not d["plan"].get("problems"), "Lengths follow your rules (all different, ≤ 3:00, "
-        "one ~3:00 at most, one under 2:00 at most, favourite among the longest)")
+    add(d.get("plan") and not d["plan"].get("problems"), "Lengths follow your rules (all different, 2:40 to 7:00, "
+        "one ~7:00 at most, favourite among the longest)")
     add(d.get("favorite"), "Favourite picked", "warn")
     r = d.get("rendered")
     add(r, "Album files made (16-bit 44.1 kHz stereo FLAC, same loudness)")

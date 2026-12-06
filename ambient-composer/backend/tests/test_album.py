@@ -11,8 +11,8 @@ import pytest
 import make_test_beats as mtb
 from composer import album, audio_io, beats, dsp
 
-SONGS = [("house", 180, 1, 0), ("boombap", 178, 2, -2), ("trap", 176, 3, 5), ("house", 160, 4, 2),
-         ("boombap", 180, 5, 3)]
+SONGS = [("house", 300, 1, 0), ("boombap", 240, 2, -2), ("trap", 420, 3, 5), ("house", 200, 4, 2),
+         ("boombap", 360, 5, 3)]
 
 
 @pytest.fixture(scope="module")
@@ -40,12 +40,14 @@ def test_cuts_land_on_bar_lines_and_keep_the_real_ending(analysed):
     assert abs(len(y) / audio_io.SR - (a["end"] - a["start"] - (best["cut"][1] - best["cut"][0]) + album.TAIL)) < 0.02
     assert abs(dsp.loudness(y) - album.TARGET_LUFS) < 0.3
     assert np.abs(y).max() <= 10 ** (-0.9 / 20)
-    # the outro survives the edit: the last seconds match the original's last seconds
-    n, back = int(3 * audio_io.SR), int(2 * audio_io.SR)  # (the very end may get a short fade)
-    end = int(a["end"] * audio_io.SR)
-    ref = x[end - back - n: end - back, 0]
-    stop = len(y) - int(album.TAIL * audio_io.SR) - back
-    got = y[stop - n: stop, 0]
+    # the outro survives the edit: the seconds before the ending (winding down / ringing out if the
+    # song stopped abruptly) match the original's
+    SR, n = audio_io.SR, int(3 * audio_io.SR)
+    stop = album.ending_point(a, best, len(y) / SR)
+    upto = (stop - album.WIND_BARS * bar) if stop is not None else len(y) / SR - album.TAIL - 2
+    src_t = upto + a["start"] + (best["cut"][1] - best["cut"][0])
+    ref = x[int(src_t * SR) - n: int(src_t * SR), 0]
+    got = y[int(upto * SR) - n: int(upto * SR), 0]
     assert np.corrcoef(ref, got)[0, 1] > 0.99
 
 
@@ -56,18 +58,18 @@ def test_lengths_follow_the_rules(analysed):
         lens = {t: o["length"] for t, o in sel.items()}
         assert album._check(lens, "t1") == [], lens
         vals = sorted(lens.values())
-        assert vals[-1] <= 180 and sum(v >= 175 for v in vals) <= 1 and sum(v < 120 for v in vals) <= 1
+        assert 160 <= vals[0] and vals[-1] <= 420 and sum(v >= 415 for v in vals) <= 1
         assert min(b - a for a, b in zip(vals, vals[1:])) >= 3
         assert lens["t1"] == vals[-1]  # the favourite gets the longest slot
     assert len({tuple(sorted(album.choose_lengths(opts, None, s)[t]["length"] for t in opts)) for s in range(6)}) > 1
 
 
 @pytest.mark.parametrize("lens,fav,problem", [
-    ({"a": 181, "b": 150}, None, "longer than 3:00"),
-    ({"a": 178, "b": 176, "c": 150}, None, "2:55 or longer"),
-    ({"a": 110, "b": 115, "c": 150}, None, "under 2:00"),
-    ({"a": 150, "b": 151, "c": 170}, None, "every length should be different"),
-    ({"a": 125, "b": 150, "c": 170}, "a", "favourite"),
+    ({"a": 421, "b": 250}, None, "longer than 7:00"),
+    ({"a": 159, "b": 250}, None, "shorter than 2:40"),
+    ({"a": 418, "b": 416, "c": 250}, None, "6:55 or longer"),
+    ({"a": 250, "b": 251, "c": 300}, None, "every length should be different"),
+    ({"a": 200, "b": 250, "c": 300}, "a", "favourite"),
 ])
 def test_rule_check_catches(lens, fav, problem):
     assert any(problem in p for p in album._check(lens, fav))
@@ -189,3 +191,33 @@ def test_album_flow_to_upload_kit(data_dir, tmp_path):
     d = c.patch(f"/api/albums/{aid}", json={"order": new}).json()
     assert [t["id"] for t in d["tracks"]] == new and d["rendered"] is None and d["plan"]["problems"] == []
     assert c.delete(f"/api/albums/{aid}").json()["ok"]
+
+
+def _tail_db(y, sec=4.0):
+    t = y[-int(sec * audio_io.SR):].mean(axis=1)
+    w = int(0.1 * audio_io.SR)
+    return 20 * np.log10(np.sqrt((t[: len(t) // w * w].reshape(-1, w) ** 2).mean(axis=1)) + 1e-9)
+
+
+@pytest.mark.parametrize("case", ["early", "abrupt"])
+def test_endings_wind_down_and_ring_out(case):
+    x, bpm = mtb.song("trap", 240, 3)
+    if case == "abrupt":
+        x = x[: int(200.3 * audio_io.SR)]  # the source stops dead in the middle of a bar
+    a = album.analyse_audio(x, bpm)
+    kinds = [o for o in album.options(a) if o["kind"] == ("fade" if case == "early" else "full")]
+    o = kinds[len(kinds) // 2]
+    assert case == "early" or (a["abrupt_end"] and "ring-out" in o["why"])
+    y = album.render_track(x, a, o)
+    assert abs(len(y) / audio_io.SR - o["length"]) < 0.6
+    stop = album.ending_point(a, o, len(y) / audio_io.SR)
+    bar = 4 * 60 / bpm
+    assert min(abs(stop - b) for b in album._bar_positions(a, o)) < 0.01  # it stops on a bar line
+    assert len(y) / audio_io.SR - stop >= album.RING_MIN  # and rings for at least 2.5 s
+    db = _tail_db(y)
+    loud = db > -60
+    steps = np.diff(db)[loud[1:]]
+    assert steps.min() > -8, np.round(db)  # no sudden drop anywhere in the ending
+    assert db[-1] < -80 and np.abs(y[-50:]).max() < 1e-4  # it reaches silence by the last sample
+    assert db[:10].mean() - db[-15:-5].mean() > 20  # and really fades: no hard stop, no endless tail
+    assert bar > 0

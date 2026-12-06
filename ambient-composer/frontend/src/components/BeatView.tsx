@@ -9,7 +9,7 @@ import { Waveform } from "./Waveform";
 
 const TONICS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const KEYS = ["", ...TONICS.flatMap((t) => [`${t} major`, `${t} minor`])];
-const LENGTHS = [30, 60, 90, 120, 180];
+const LENGTHS = [180, 240, 300, 360, 420];
 
 export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void }) {
   const [beat, setBeat] = useState<Beat | null>(null);
@@ -141,7 +141,7 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
             <div className="setting-label">Length</div>
             <div className="seg">
               {LENGTHS.map((l) => (
-                <button key={l} className={s.duration === l ? "on" : ""} onClick={() => patch({ duration: l })}>{l < 60 ? `${l}s` : `${l / 60} min`}</button>
+                <button key={l} className={Math.max(180, Math.min(420, s.duration)) === l ? "on" : ""} onClick={() => patch({ duration: l })}>{l / 60} min</button>
               ))}
             </div>
           </div>

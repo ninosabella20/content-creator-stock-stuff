@@ -1,4 +1,4 @@
-import type { Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -202,4 +202,28 @@ export const albumApi = {
   fileUrl: (id: string, num: string, ext: "mp3" | "flac", v: number) => `${A(id)}/files/${num}.${ext}?v=${v}`,
   kitUrl: (id: string) => `${A(id)}/kit.zip`,
   infoUrl: (id: string) => `${A(id)}/release-info.txt`,
+};
+
+const SG = (id: string) => `/api/singing/${id}`;
+
+export const singApi = {
+  list: () => req<{ sessions: SingListItem[] }>("GET", "/api/singing"),
+  create: (name: string) => req<SingSession>("POST", "/api/singing", { name }),
+  get: (id: string) => req<SingSession>("GET", SG(id)),
+  patch: (id: string, body: {
+    name?: string; settings?: Partial<SingSettings>; nudge?: Partial<Record<SingSlot, number>>;
+    place_at?: Partial<Record<SingSlot, number>>; bpm?: number | null;
+  }) => req<SingSession>("PATCH", SG(id), body),
+  remove: (id: string) => req<{ ok: boolean }>("DELETE", SG(id)),
+  upload: (id: string, slot: SingSlot, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    return req<SingSession>("POST", `${SG(id)}/inputs/${slot}`, fd);
+  },
+  fromBeat: (id: string, bid: string, vid: string) => req<SingSession>("POST", `${SG(id)}/inputs/inst/beat`, { bid, vid }),
+  removeInput: (id: string, slot: SingSlot) => req<SingSession>("DELETE", `${SG(id)}/inputs/${slot}`),
+  make: (id: string) => req<SingSession>("POST", `${SG(id)}/make`),
+  inputUrl: (id: string, slot: SingSlot, ext: "mp3" | "json", token: string) => `${SG(id)}/inputs/${slot}.${ext}?v=${token}`,
+  outUrl: (id: string, name: string, v: number) => `${SG(id)}/out/${name}?v=${v}`,
+  downloadUrl: (id: string, what: "mix" | "vocals", fmt: "mp3" | "wav" | "flac") => `${SG(id)}/download/${what}.${fmt}`,
 };

@@ -5,9 +5,10 @@ import { Dashboard } from "./components/Dashboard";
 import { AlbumEditor, DistributionList } from "./components/DistributionView";
 import { ProjectView } from "./components/ProjectView";
 import { SettingsPage } from "./components/SettingsPage";
+import { SingingEditor, SingingList } from "./components/SingingView";
 import { VocalsView } from "./components/VocalsView";
 
-type Route = { view: "home" } | { view: "project"; pid: string; step: string } | { view: "beat"; bid: string } | { view: "settings" } | { view: "vocals" } | { view: "albums" } | { view: "album"; aid: string };
+type Route = { view: "home" } | { view: "project"; pid: string; step: string } | { view: "beat"; bid: string } | { view: "settings" } | { view: "vocals" } | { view: "albums" } | { view: "album"; aid: string } | { view: "singing" } | { view: "sing"; sid: string };
 
 function parseHash(): Route {
   const h = location.hash;
@@ -20,6 +21,9 @@ function parseHash(): Route {
   m = h.match(/^#\/albums\/([\w-]+)/);
   if (m) return { view: "album", aid: m[1] };
   if (h.startsWith("#/albums")) return { view: "albums" };
+  m = h.match(/^#\/singing\/([\w-]+)/);
+  if (m) return { view: "sing", sid: m[1] };
+  if (h.startsWith("#/singing")) return { view: "singing" };
   return { view: "home" };
 }
 
@@ -49,7 +53,7 @@ export function App() {
           </svg>
           <span>Music Studio</span>
         </button>
-        <span className="topbar-note">Beat Maker · Remix · Vocal Remover · Distribution</span>
+        <span className="topbar-note">Beat Maker · Singing Studio · Remix · Vocal Remover · Distribution</span>
         <button className="btn ghost small topbar-settings" onClick={() => nav("#/settings")}>Settings</button>
         <span className="topbar-version" title="Interface build">v{__BUILD__}</span>
       </header>
@@ -63,6 +67,8 @@ export function App() {
         {route.view === "vocals" && <VocalsView go={nav} />}
         {route.view === "albums" && <DistributionList go={nav} />}
         {route.view === "album" && <AlbumEditor key={route.aid} aid={route.aid} go={nav} />}
+        {route.view === "singing" && <SingingList go={nav} />}
+        {route.view === "sing" && <SingingEditor key={route.sid} sid={route.sid} go={nav} />}
         {route.view === "home" && <Dashboard go={nav} />}
       </main>
     </div>

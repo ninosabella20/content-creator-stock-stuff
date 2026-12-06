@@ -30,7 +30,8 @@ click **Run All** there (not *Save Version*) and keep the tab open. Once Kaggle 
 builds run back to back and each beat's page fills with its versions. While the session is up,
 Generate and Regenerate go straight to it, so you can tweak and rerun. *Get in line now* starts a
 session early, so you can keep preparing builds while you wait for the GPU. On a T4 the model sets up
-in ~3 min per session, then each 3-minute version takes ~2½ min (4 versions ≈ 10 min). The one-time
+in ~3 min per session, then each 3-minute version takes ~2½ min (4 versions ≈ 10 min; versions are
+3–7 minutes long, and a 7-minute one takes roughly twice a 3-minute one's time, made one at a time). The one-time
 Kaggle Secret `KAGGLE_API_TOKEN` (Add-ons → Secrets) lets that tab talk to the app. Sessions use the
 ~30 free GPU hours per week and stop by themselves 30 minutes after their last build finished (the
 app shows the countdown).
@@ -48,17 +49,52 @@ each run as a sound reference (ACE-Step's reference audio), on by default and sw
 drum readings are rules of thumb on measurements: tested on synthetic trap / house / boom-bap
 patterns with known answers, less certain on dense real mixes – the page shows the evidence.
 
+## Singing Studio
+
+Sing over a beat and get the finished song. Upload the **instrumental** (or pick a Beat Maker
+version), your **lead vocal**, and up to **three background vocals** (harmonies, doubles, ad-libs);
+audio or video, any format. *Make the song* then, for each vocal:
+
+* **Places it.** If the beat can be heard in the recording (sung with it playing out loud, or a bounce
+  with the beat in it), the recording is lined up on that to the sample, then the beat is taken out
+  with the Vocal Remover's model. Otherwise it goes where its melody fits the instrumental's chords
+  and its rhythm fits the beat; a take about as long as the beat is assumed to start with it, and
+  only the recording latency is found. Background vocals also follow the lead. When other spots fit
+  about as well (a looped beat), they're offered as one-click buttons, and ±bar / ±beat / ±10 ms
+  buttons move any vocal by hand.
+* **Tightens timing** (optional): each phrase moves up to 60 ms towards the 16th-note grid, only when
+  that clearly helps.
+* **Tunes it.** Pitch is tracked (pYIN) and every note is moved onto the nearest note of the beat's
+  key, or onto an out-of-key note the backing is playing right then. *Natural* keeps your slides and
+  vibrato; *Hard* snaps to each note (the auto-tune effect). The pitch shifting is TD-PSOLA, so
+  timing and the voice's character stay.
+* **Cuts what's way off.** Notes too far off to fix (85+ cents, or 45+ cents when the note they'd
+  snap to isn't in the chord), and stretches where the pitch never settles, are faded out; a phrase
+  that's mostly off is muted. Everything cut is listed with its time and reason (click to hear it as
+  sung). *Never / Only way off / Strict* sets how picky this is.
+* **Mixes the song.** Vocal chain: high-pass, two-stage compression, de-esser, presence, reverb and a
+  dotted-8th echo synced to the tempo. Background vocals are panned left / right / wide and sit 7 dB
+  behind the lead. The beat dips 1.5 dB under the lead. Mastered to −14 LUFS, peaks under −1 dBTP.
+
+Listen to *Song*, *Vocals, tuned*, *Vocals as sung* and *Instrumental* at the same spot, then
+download the song (WAV, FLAC, MP3) or the vocals alone. The beat's tempo and key are shown; if the
+tempo is read at half or double speed, fix it with ×2 / ÷2. Runs on your Mac, free.
+
 ## Distribution
 
 Put Beat Maker versions together as a release (single, EP or album) that is ready to upload to
 RouteNote's free plan, which sends it to Spotify, Apple Music and the other stores.
 
 * **Lengths.** Each song is shortened by taking whole phrases out of its middle between two bar
-  lines that sound alike, joined with a beat-matched crossfade, so it keeps its own intro and ending
-  (a fade-out on a bar line is the fallback). The lengths follow these rules: all at least 3 s apart,
-  none over 3:00, at most one at 2:55 or longer, at most one under 2:00 (aimed at 1:45–1:59), and
-  the ★ favourite among the longest. *Re-plan* gives a new set; each track's length can also be
-  picked from a menu of its best cuts.
+  lines that sound alike, joined with a beat-matched crossfade, so it keeps its own intro and ending,
+  or by ending early on a bar line. The lengths follow these rules: all at least 3 s apart, every one
+  between 2:40 and 7:00, at most one at 6:55 or longer, and the ★ favourite among the longest (a song
+  can't get longer than it is, so 3-minute songs stay between 2:40 and their own length). *Re-plan*
+  gives a new set; each track's length can also be picked from a menu of its best cuts.
+* **Endings.** A track that ends early, or a song whose own ending stops abruptly, gets a real ending
+  instead of a cut-off: over the last 2 bars the music eases down about 6 dB and darkens (a closing
+  low-pass), stops on a downbeat, and that last hit rings out in a reverb tail that reaches silence
+  exactly at the track's end. The length doesn't change. Songs that already end naturally keep their own ending.
 * **Order.** Chosen for flow: compatible keys and tempos between neighbours, matching end/start
   levels, an energy arc that builds to about two thirds of the way, the favourite in the first three.
   *Keep my order* and the ↑/↓ buttons override it.

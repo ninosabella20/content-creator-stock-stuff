@@ -34,7 +34,7 @@ def test_live_session_generates_through_the_kaggle_tab(data_dir, monkeypatch):
     assert fake.pushed["cells"][1]["cell_type"] == "code"
 
     b = beats.create("live")
-    beats.set_spec(b["id"], {"variations": 2, "duration": 30})
+    beats.set_spec(b["id"], {"variations": 2, "duration": 180})
     calls = {"n": 0}
 
     def notebook_step(seconds):
