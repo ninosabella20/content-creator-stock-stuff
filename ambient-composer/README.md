@@ -48,6 +48,29 @@ each run as a sound reference (ACE-Step's reference audio), on by default and sw
 drum readings are rules of thumb on measurements: tested on synthetic trap / house / boom-bap
 patterns with known answers, less certain on dense real mixes – the page shows the evidence.
 
+## Distribution
+
+Put Beat Maker versions together as a release (single, EP or album) that is ready to upload to
+RouteNote's free plan, which sends it to Spotify, Apple Music and the other stores.
+
+* **Lengths.** Each song is shortened by taking whole phrases out of its middle between two bar
+  lines that sound alike, joined with a beat-matched crossfade, so it keeps its own intro and ending
+  (a fade-out on a bar line is the fallback). The lengths follow these rules: all at least 3 s apart,
+  none over 3:00, at most one at 2:55 or longer, at most one under 2:00 (aimed at 1:45–1:59), and
+  the ★ favourite among the longest. *Re-plan* gives a new set; each track's length can also be
+  picked from a menu of its best cuts.
+* **Order.** Chosen for flow: compatible keys and tempos between neighbours, matching end/start
+  levels, an energy arc that builds to about two thirds of the way, the favourite in the first three.
+  *Keep my order* and the ↑/↓ buttons override it.
+* **Files.** 16-bit / 44.1 kHz stereo FLAC (RouteNote takes FLAC or 320 kbps MP3, not WAV), every
+  track at −14 LUFS with peaks under −1 dBTP, tagged.
+* **Cover.** Upload a picture (cropped and resized to 3000 × 3000) or design one in the app from
+  backgrounds or your photo, with only the title and artist name as text.
+* **Upload kit.** A checklist (titles stores reject, lengths, loudness, cover, release date…), a zip
+  with numbered FLACs, the cover and “Release info.txt”, and a step-by-step RouteNote guide with copy
+  buttons. Uploading itself is done by you on RouteNote's site: it has no public upload API, and
+  Spotify creates your artist profile from the release (claim it in Spotify for Artists).
+
 ## Vocal Remover
 
 Removes the singer from songs **or videos**: each upload becomes an **instrumental** and a
@@ -327,7 +350,7 @@ renders in ~3 min on 4 cores.
 ambient-composer/
   backend/composer/   audio_io, analysis, compat, planner, transitions, dsp, render,
                       service, store, jobs, api, providers/,
-                      beats, kaggle_live (Beat Maker),
+                      beats, kaggle_live (Beat Maker), album (Distribution),
                       separation, roformer, vocal_remover (Vocal Remover)
   backend/tests/      pytest suite (generates its own test soundtrack)
   frontend/src/       React + TypeScript UI (Vite)

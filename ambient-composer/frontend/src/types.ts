@@ -455,3 +455,74 @@ export interface VocalsList {
   default_quality: "best" | "fast";
   speed: Record<"best" | "fast", { ratio: number; measured: boolean }>;
 }
+
+export interface AlbumOption {
+  kind: "full" | "edit" | "fade";
+  length: number;
+  score: number;
+  why: string;
+}
+
+export interface AlbumTrack {
+  id: string;
+  bid: string;
+  vid: string;
+  title: string;
+  source: string;
+  source_len: number | null;
+  missing?: boolean;
+}
+
+export interface AlbumDetails {
+  title: string;
+  artist: string;
+  real_name: string;
+  genre: string;
+  genre2: string;
+  release_date: string;
+  label: string;
+  year: number;
+  language: string;
+  ai_note: string;
+}
+
+export interface Album {
+  id: string;
+  created: number;
+  updated: number;
+  tracks: AlbumTrack[];
+  favorite: string | null;
+  keep_order: boolean;
+  plan: null | {
+    seed: number;
+    order: string[];
+    tracks: Record<string, { choice: AlbumOption | null; options: AlbumOption[]; tempo: number; key: string; lufs: number }>;
+    flow: { from: string; to: string; score: number; text: string }[];
+    problems: string[];
+  };
+  rendered: null | { time: number; files: { id: string; num: string; length: number; lufs: number }[] };
+  has_cover: boolean;
+  cover_source: { width: number; height: number } | null;
+  details: AlbumDetails;
+  job?: Job;
+  total: number;
+  release_type: string;
+  checks: { ok: boolean; text: string; level: "ok" | "warn" | "error" }[];
+  ai_note_default: string;
+}
+
+export interface AlbumListItem {
+  id: string;
+  title: string;
+  artist: string;
+  tracks: number;
+  updated: number;
+  has_cover: boolean;
+}
+
+export interface AlbumSource {
+  bid: string;
+  name: string;
+  genres: string[];
+  versions: { vid: string; number: number; duration: number; liked: boolean; bpm: number | null; key: string | null }[];
+}

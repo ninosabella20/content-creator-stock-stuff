@@ -120,11 +120,19 @@ def peaks(x: np.ndarray, buckets: int = 1600) -> list[list[float]]:
     return out
 
 
-def encode_audio(x: np.ndarray, out: Path, fmt: str, sr: int = SR) -> None:
-    """Lossless FLAC (24-bit) or WAV (24-bit) from a float array."""
+def encode_audio(x: np.ndarray, out: Path, fmt: str, sr: int = SR, bits: int = 24,
+                 metadata: dict | None = None) -> None:
+    """Lossless FLAC or WAV from a float array: 24-bit, or 16-bit with triangular dither."""
     out.parent.mkdir(parents=True, exist_ok=True)
     pcm = np.ascontiguousarray(np.clip(x, -1, 1), dtype="<f4").tobytes()
-    codec = ["-c:a", "flac", "-sample_fmt", "s32"] if fmt == "flac" else ["-c:a", "pcm_s24le"]
+    if bits == 16:
+        codec = ["-af", "aresample=osf=s16:dither_method=triangular"]
+        codec += ["-c:a", "flac", "-sample_fmt", "s16"] if fmt == "flac" else ["-c:a", "pcm_s16le"]
+    else:
+        codec = ["-c:a", "flac", "-sample_fmt", "s32"] if fmt == "flac" else ["-c:a", "pcm_s24le"]
+    for k, v in (metadata or {}).items():
+        if v not in (None, ""):
+            codec += ["-metadata", f"{k}={v}"]
     p = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", str(sr),
                         "-ac", "2", "-i", "pipe:0", *codec, str(out)], input=pcm, capture_output=True)
     if p.returncode != 0:

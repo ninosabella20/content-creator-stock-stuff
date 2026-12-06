@@ -9,12 +9,12 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import time
 
-from . import audio_io, beats, jobs, providers, service, store, tagging, vocal_remover
+from . import album, audio_io, beats, jobs, providers, service, store, tagging, vocal_remover
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -658,6 +658,133 @@ def vocals_to_remix(sid: str, body: dict = Body(...)):
         return {"project_id": vocal_remover.to_remix(sid, body.get("stem", "instrumental"), pid)}
     except KeyError:
         raise HTTPException(404, "Not ready")
+
+
+# ------------------------------------------------------------ distribution
+def _album(aid: str) -> dict:
+    try:
+        return album.view(aid)
+    except KeyError:
+        raise HTTPException(404, "Album not found")
+
+
+@app.get("/api/albums")
+def albums_list():
+    return album.list_albums()
+
+
+@app.post("/api/albums")
+def albums_create(body: dict = Body(default={})):
+    return album.view(album.create(str(body.get("title", "")))["id"])
+
+
+@app.get("/api/albums/sources")
+def albums_sources():
+    """Beat versions that can go on an album."""
+    out = []
+    for b in beats.list_beats():
+        d = beats.load(b["id"])
+        if d["versions"]:
+            out.append({"bid": d["id"], "name": d["name"], "genres": d["spec"].get("genres", []),
+                        "versions": [{"vid": v["id"], "number": v["number"], "duration": v["duration"],
+                                      "liked": v.get("liked", False), "bpm": v.get("bpm"), "key": v.get("key")}
+                                     for v in d["versions"]]})
+    return out
+
+
+@app.get("/api/albums/{aid}")
+def albums_get(aid: str):
+    return _album(aid)
+
+
+@app.patch("/api/albums/{aid}")
+def albums_patch(aid: str, body: dict = Body(...)):
+    _album(aid)
+    album.edit(aid, body)
+    return _album(aid)
+
+
+@app.delete("/api/albums/{aid}")
+def albums_delete(aid: str):
+    _album(aid)
+    album.delete(aid)
+    return {"ok": True}
+
+
+@app.post("/api/albums/{aid}/tracks")
+def albums_add_tracks(aid: str, body: dict = Body(...)):
+    _album(aid)
+    try:
+        album.add_tracks(aid, list(body.get("items", [])))
+    except KeyError:
+        raise HTTPException(404, "Beat version not found")
+    return _album(aid)
+
+
+@app.post("/api/albums/{aid}/plan")
+def albums_plan(aid: str, body: dict = Body(default={})):
+    _album(aid)
+    album.start_plan(aid, body.get("seed"))
+    return _album(aid)
+
+
+@app.post("/api/albums/{aid}/render")
+def albums_render(aid: str):
+    _album(aid)
+    album.start_render(aid)
+    return _album(aid)
+
+
+@app.post("/api/albums/{aid}/cover")
+def albums_cover(aid: str, file: UploadFile = File(...)):
+    _album(aid)
+    tmp = _save_upload(file)
+    try:
+        album.set_cover(aid, tmp)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return _album(aid)
+
+
+@app.delete("/api/albums/{aid}/cover")
+def albums_cover_delete(aid: str):
+    _album(aid)
+    album.remove_cover(aid)
+    return _album(aid)
+
+
+@app.get("/api/albums/{aid}/cover.jpg")
+def albums_cover_get(aid: str):
+    _album(aid)
+    f = album.album_dir(aid) / "cover.jpg"
+    if not f.exists():
+        raise HTTPException(404, "No cover")
+    return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/albums/{aid}/files/{num}.{ext}")
+def albums_file(aid: str, num: str, ext: str):
+    _album(aid)
+    try:
+        f = album.render_file(aid, num, ext)
+    except KeyError:
+        raise HTTPException(404, "Not made yet")
+    media = {"mp3": "audio/mpeg", "flac": "audio/flac", "json": "application/json"}[ext]
+    return FileResponse(f, media_type=media, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/albums/{aid}/release-info.txt")
+def albums_info(aid: str):
+    return PlainTextResponse(album.release_info(_album(aid)))
+
+
+@app.get("/api/albums/{aid}/kit.zip")
+def albums_kit(aid: str):
+    _album(aid)
+    data, name = album.kit_zip(aid)
+    from urllib.parse import quote
+    return Response(data, media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
 
 
 @app.get("/api/jobs/{jid}")

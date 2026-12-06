@@ -84,3 +84,27 @@ def pattern(kind, bars=12, seed=0):
     out += chords(bpm, bars)
     out = out / np.abs(out).max() * 0.8
     return np.stack([out, out * 0.97], axis=1).astype(np.float32), bpm
+
+
+def song(kind, seconds=180.0, seed=0, shift=0):
+    """A full-length test song: 4-bar intro (chords only), then A / B sections (different chords, B louder)
+    repeated, and a 4-bar chords-only outro. ``shift`` transposes it by semitones."""
+    bpm = {"trap": 140, "house": 124, "boombap": 90}[kind]
+    beat = 60 / bpm
+    bar_s = 4 * beat
+    bars = int(seconds / bar_s)
+    A = tuple(tuple(m + shift for m in c) for c in ((57, 60, 64), (53, 57, 60), (55, 59, 62), (52, 55, 59)))
+    B = tuple(tuple(m + shift for m in c) for c in ((53, 57, 60), (55, 59, 62), (60, 64, 67), (57, 60, 64)))
+    out = np.zeros(int(bars * bar_s * SR) + SR)
+    drums, _ = pattern(kind, bars=8, seed=seed)
+    drum_bar = drums[: int(bar_s * SR) * 8, 0] / 0.8
+    for b in range(bars):
+        sec = "intro" if b < 4 else "outro" if b >= bars - 4 else ("A" if ((b - 4) // 16) % 2 == 0 else "B")
+        prog = B if sec == "B" else A
+        c = chords(bpm, 1, (prog[b % 4],))[: int(bar_s * SR)]
+        place(out, c * (1.6 if sec == "B" else 1.0), b * bar_s)
+        if sec in ("A", "B"):
+            k = (b % 8) * int(bar_s * SR)
+            place(out, drum_bar[k: k + int(bar_s * SR)] * (0.25 if sec == "B" else 0.18), b * bar_s)
+    out = out / np.abs(out).max() * 0.8
+    return np.stack([out, out * 0.97], axis=1).astype(np.float32), bpm

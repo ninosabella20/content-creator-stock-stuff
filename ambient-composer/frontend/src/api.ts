@@ -1,4 +1,4 @@
-import type { RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -175,4 +175,31 @@ export const urls = {
   transitionPreview: (id: string, bid: string, v: string) => `${P(id)}/plan/transitions/${bid}/preview.mp3?v=${v}`,
   renderFile: (id: string, rid: string, name: string, download = false) =>
     `${P(id)}/renders/${rid}/${name}${download ? "?download=1" : ""}`,
+};
+
+const A = (id: string) => `/api/albums/${id}`;
+
+export const albumApi = {
+  list: () => req<AlbumListItem[]>("GET", "/api/albums"),
+  create: (title: string) => req<Album>("POST", "/api/albums", { title }),
+  sources: () => req<AlbumSource[]>("GET", "/api/albums/sources"),
+  get: (id: string) => req<Album>("GET", A(id)),
+  patch: (id: string, body: {
+    details?: Partial<AlbumDetails>; titles?: Record<string, string>; favorite?: string | null; remove?: string;
+    order?: string[]; length?: Record<string, number>; keep_order?: boolean;
+  }) => req<Album>("PATCH", A(id), body),
+  remove: (id: string) => req<{ ok: boolean }>("DELETE", A(id)),
+  addTracks: (id: string, items: { bid: string; vid: string }[]) => req<Album>("POST", `${A(id)}/tracks`, { items }),
+  plan: (id: string, seed?: number) => req<Album>("POST", `${A(id)}/plan`, { seed }),
+  render: (id: string) => req<Album>("POST", `${A(id)}/render`),
+  cover: (id: string, file: Blob, name = "cover.png") => {
+    const fd = new FormData();
+    fd.append("file", file, name);
+    return req<Album>("POST", `${A(id)}/cover`, fd);
+  },
+  removeCover: (id: string) => req<Album>("DELETE", `${A(id)}/cover`),
+  coverUrl: (id: string, v: number) => `${A(id)}/cover.jpg?v=${v}`,
+  fileUrl: (id: string, num: string, ext: "mp3" | "flac", v: number) => `${A(id)}/files/${num}.${ext}?v=${v}`,
+  kitUrl: (id: string) => `${A(id)}/kit.zip`,
+  infoUrl: (id: string) => `${A(id)}/release-info.txt`,
 };

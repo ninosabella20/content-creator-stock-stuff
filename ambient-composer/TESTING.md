@@ -78,6 +78,20 @@ fading resolution arc is visible, and loudness stays within roughly −13 to −
 * Browser: upload through the page, a real Fast separation, stem switching, download names,
   phone width without horizontal scrolling, no console errors.
 
+## Distribution
+
+Automated (`tests/test_album.py`, full-length synthetic songs from `tools/make_test_beats.song`):
+tempo locks to the generated BPM; downbeats are found from chord changes (a four-on-the-floor kick
+alone can't show the bar line); every cut lands within 60 ms of a bar line and keeps 16 s of intro
+and outro; the rendered length matches the plan, loudness is −14 ± 0.3 LUFS and peaks stay under
+−1 dB; the original ending survives the edit; lengths follow every rule over several plans and
+re-planning varies them; the rule checker catches each broken rule; the favourite lands in the first
+three; the API flow covers adding songs (no duplicates), titles with banned words, a rule-breaking
+length blocking the files, 16-bit 44.1 kHz stereo FLAC with tags, a small non-square cover becoming
+3000 × 3000 with a warning, the release info and the kit zip, and a manual reorder. Checked end to end
+in a browser at desktop and phone width (no console errors). **Not verified:** how the cuts sound on
+real ACE-Step songs (only synthetic ones here), and RouteNote's current upload form.
+
 ## Beat Maker run list
 
 Automated (`tests/test_beats.py`, simulated Kaggle): Generate with no session adds the beat to the

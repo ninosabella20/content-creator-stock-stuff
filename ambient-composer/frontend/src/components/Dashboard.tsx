@@ -72,6 +72,17 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
             <button className="btn primary" onClick={() => go("#/vocals")}>Open Vocal Remover</button>
           </div>
         </div>
+        <div className="tool-card album-tool">
+          <div className="tool-kicker">Release</div>
+          <h2>Distribution</h2>
+          <p className="muted">
+            Put your beats together as an album: smooth cuts to varied lengths, the best running order, cover art and an
+            upload kit for RouteNote → Spotify.
+          </p>
+          <div className="create">
+            <button className="btn primary" onClick={() => go("#/albums")}>Open Distribution</button>
+          </div>
+        </div>
       </section>
       {err && <div className="banner error">{err}</div>}
       <RunListPanel go={go} />
