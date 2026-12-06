@@ -381,3 +381,9 @@ a { color: var(--accent); }
 .ref-model .check { align-items: flex-start; }
 .ref-model .check input { margin-top: 3px; }
 @media (max-width: 600px) { .ref-facts { grid-template-columns: 1fr; gap: 2px; } .ref-facts dd { margin-bottom: 6px; } }
+
+/* run list */
+.run-items { list-style: decimal; margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.run-item { display: flex; align-items: center; gap: 10px; }
+.run-item .link { display: inline; min-width: 0; overflow-wrap: anywhere; }
+.row.tight { gap: 8px; flex-wrap: wrap; align-items: center; }

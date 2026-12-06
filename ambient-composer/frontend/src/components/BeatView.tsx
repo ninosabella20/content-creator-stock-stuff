@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, beatApi, ensureLiveSession, liveApi, urls } from "../api";
+import { api, beatApi, runListApi, urls } from "../api";
 import { usePlayer } from "../player";
-import type { AppSettings, Beat, BeatVersion, LiveSession, ProjectListItem } from "../types";
+import type { AppSettings, Beat, BeatVersion, ProjectListItem } from "../types";
 import { fmtTime } from "../util";
 import { JobBar } from "./JobBar";
+import { LiveStrip } from "./RunList";
 import { Waveform } from "./Waveform";
 
 const TONICS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
@@ -170,11 +171,25 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
           <span className="muted small">
             Runs ACE-Step 1.5 (open-source, MIT) on a free Kaggle GPU. Once the Kaggle tab is ready, each 3-minute version
             takes about 2½ minutes (4 versions ≈ 10 min); shorter beats are quicker.
+            {!beat.live_active && " With no Kaggle session running, builds wait on the run list (home page) and run together."}
           </span>
-          <button className="btn primary" disabled={!!running || !configured || !!busy}
-            onClick={() => act("Sending to Kaggle…", () => beatApi.generate(bid))}>
-            {beat.versions.length ? `Generate ${s.variations} more` : `Generate ${s.variations} version${s.variations > 1 ? "s" : ""}`}
-          </button>
+          {beat.live_active ? (
+            <button className="btn primary" disabled={!!running || !configured || !!busy}
+              onClick={() => act("Sending to Kaggle…", () => beatApi.generate(bid))}>
+              {beat.versions.length ? `Generate ${s.variations} more` : `Generate ${s.variations} version${s.variations > 1 ? "s" : ""}`}
+            </button>
+          ) : beat.in_run_list ? (
+            <span className="row tight">
+              <span className="ok-text small">✓ On the run list (uses the settings above when it runs)</span>
+              <button className="btn ghost small" onClick={() => go("#/")}>Run list</button>
+              <button className="btn ghost small" onClick={() => act("", async () => { await runListApi.remove(bid); return beatApi.get(bid); })}>Remove</button>
+            </span>
+          ) : (
+            <button className="btn primary" disabled={!!running || !configured || !!busy}
+              onClick={() => act("Adding to the run list…", () => beatApi.generate(bid))}>
+              Add to run list ({s.variations} version{s.variations > 1 ? "s" : ""})
+            </button>
+          )}
         </div>
       </div>
 
@@ -184,7 +199,7 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
       {running && (
         <div className="row">
           <button className="btn ghost small danger" onClick={() => {
-            if (confirm("Cancel this run? It is stopped on Kaggle too, so it doesn't use your GPU hours.")) act("Cancelling…", () => beatApi.cancel(bid));
+            if (confirm("Cancel this build? If Kaggle hasn't started it yet, it never runs.")) act("Cancelling…", () => beatApi.cancel(bid));
           }}>Cancel run</button>
           <span className="muted small">Closing the app doesn't cancel it; use this button.</span>
         </div>
@@ -194,8 +209,8 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
       )}
 
       {versions.length > 0 && (
-        <FeedbackBox beat={beat} disabled={!!running || !configured}
-          onSend={(body) => act(body.regenerate ? "Sending to Kaggle…" : "Saving…", () => beatApi.feedback(bid, body))} />
+        <FeedbackBox beat={beat} disabled={!!running || !configured || (!beat.live_active && beat.in_run_list)}
+          onSend={(body) => act(body.regenerate ? (beat.live_active ? "Sending to Kaggle…" : "Adding to the run list…") : "Saving…", () => beatApi.feedback(bid, body))} />
       )}
 
       <div className="stack">
@@ -367,7 +382,7 @@ function FeedbackBox({ beat, disabled, onSend }: {
       <div className="row">
         <button className="btn primary" disabled={disabled || (!chips.length && !text.trim())}
           onClick={() => { onSend({ text, chips, version: target?.id, regenerate: true }); setChips([]); setText(""); }}>
-          Regenerate with these changes
+          {beat.live_active ? "Regenerate with these changes" : "Save changes & add to run list"}
         </button>
         {beat.feedback.length > 0 && (
           <span className="muted small">Earlier notes: {beat.feedback.slice(-3).map((f) => f.text).filter(Boolean).join(" · ")}</span>
@@ -420,62 +435,6 @@ function VersionCard({ beat, v, setBeat, go }: { beat: Beat; v: BeatVersion; set
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-const STAGE_TEXT: Record<string, string> = {
-  "waiting for Run All": "Waiting for you to click Run All in the Kaggle tab",
-  "not started": "Waiting for you to click Run All in the Kaggle tab",
-  starting: "Kaggle tab started",
-  "installing the music model": "Setting up the music model on Kaggle (about 3–5 min, once per session)",
-  "loading the model": "Loading the music model on Kaggle",
-  ready: "Kaggle session ready: about 2½ min per 3-minute version",
-  generating: "Generating on Kaggle",
-  "listening to your reference": "Kaggle: the music model is listening to your reference",
-  stopped: "Kaggle session stopped",
-  failed: "Kaggle session failed",
-};
-
-function LiveStrip() {
-  const [live, setLive] = useState<LiveSession | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const tick = () => liveApi.status(true).then((s) => alive && setLive(s)).catch(() => undefined);
-    tick();
-    const t = window.setInterval(tick, 20000);
-    return () => { alive = false; window.clearInterval(t); };
-  }, []);
-  if (!live) return null;
-  if (!live.active)
-    return (
-      <div className="card live-strip">
-        <span className="live-dot off" />
-        <span>No Kaggle session running. Start one to get the music model warmed up while you describe your beat.</span>
-        <button className="btn small primary" disabled={busy} onClick={async () => {
-          setBusy(true); setErr(null);
-          try { setLive(await ensureLiveSession()); } catch (e: any) { setErr(e.message); }
-          setBusy(false);
-        }}>Start Kaggle session</button>
-        {err && <span className="err-text small">{err}</span>}
-      </div>
-    );
-  const stage = live.stage || "waiting for Run All";
-  return (
-    <div className="card live-strip">
-      <span className={"live-dot " + (live.ready ? "on" : stage === "failed" ? "bad" : "warm")} />
-      <span>
-        <b>{STAGE_TEXT[stage] ?? `Kaggle: ${stage}`}</b>
-        {live.error && <span className="err-text small"> · {live.error}</span>}
-        {live.hint && <div className="warn-text small">{live.hint}</div>}
-      </span>
-      <span className="grow" />
-      {live.url && <a className="btn small" href={live.url} target="music-studio-kaggle" rel="noreferrer">Open Kaggle tab</a>}
-      <button className="btn ghost small danger" onClick={async () => {
-        if (confirm("Stop the Kaggle session? The Kaggle tab stops serving beats; you can start a new one any time.")) setLive(await liveApi.stop());
-      }}>Stop session</button>
     </div>
   );
 }

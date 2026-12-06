@@ -30,12 +30,14 @@ from . import store
 NOTEBOOK_SLUG = "music-studio-live"
 JOBS_SLUG = "music-studio-jobs"
 RESULTS_SLUG = "music-studio-results"
-IDLE_EXIT_MIN = 25  # the notebook stops itself after this long without jobs
+IDLE_EXIT_MIN = 30  # the notebook stops itself this long after its last job finished (or after it got ready)
+MAX_PENDING = 12    # builds waiting in a session at once
+STATUS_MAX_AGE = 8  # seconds; several builds waiting at once share one status download
 _lock = threading.Lock()
 
 WORKER = r'''
 # Music Studio - live Beat Maker session. Started from the Music Studio app.
-# Keep this tab open while you make beats; it stops by itself after __IDLE__ min without jobs.
+# Keep this tab open while you make beats; it stops by itself __IDLE__ min after the last job finished.
 import json, os, shutil, subprocess, sys, time, traceback, glob
 
 USER = "__USER__"
@@ -211,12 +213,11 @@ else:
     STATUS.update(stage="failed", error="the model did not load (see live_log.txt)")
     publish("failed")
     raise SystemExit("model failed to load")
-STATUS.update(stage="ready", ready=True)
+STATUS.update(stage="ready", ready=True, idle_since=time.time(), idle_exit=IDLE_EXIT, queue=[])
 publish("ready")
 log("READY - go back to Music Studio and press Generate")
 
 # ---- 3. serve jobs
-last_job = time.time()
 while True:
     jobs = read_jobs() or {}
     if jobs.get("session") != SESSION:
@@ -225,12 +226,13 @@ while True:
     if jobs.get("stop"):
         log("stopped from the app")
         break
+    listed = {j["job_id"] for j in jobs.get("jobs", [])}
     todo = [j for j in jobs.get("jobs", []) if j["job_id"] not in STATUS["done"]]
     if todo:
         j = todo[0]
-        last_job = time.time()
         kind = j.get("type", "generate")
-        STATUS.update(stage="listening to your reference" if kind == "understand" else "generating", current=j["job_id"])
+        STATUS.update(stage="listening to your reference" if kind == "understand" else "generating", current=j["job_id"],
+                      queue=[x["job_id"] for x in todo[1:]], idle_since=None)
         log(kind, j["job_id"], (j.get("caption") or j.get("ref") or "")[:80])
         publish("start " + j["job_id"])  # lets the app show "generating" instead of "in the queue"
         t = time.time()
@@ -255,17 +257,21 @@ while True:
         res = res or {"ok": False, "error": "the music model stopped (see live_log.txt)", "beats": []}
         res["job_id"], res["seconds"] = j["job_id"], round(time.time() - t, 1)
         json.dump(res, open(os.path.join(OUT, f"{j['job_id']}__result.json"), "w"))
-        # keep only the newest results so uploads stay small
-        keep = set(STATUS["done"][-1:] + [j["job_id"]])
+        # results stay until the app has downloaded them (it then takes the job off jobs.json)
         for f in os.listdir(OUT):
-            if "__" in f and f.split("__")[0] not in keep:
+            if "__" in f and f.split("__")[0] not in listed | {j["job_id"]}:
                 os.remove(os.path.join(OUT, f))
         STATUS["done"].append(j["job_id"])
-        STATUS.update(stage="ready", current=None)
+        STATUS.update(stage="ready", current=None, queue=[x["job_id"] for x in todo[1:]], idle_since=time.time())
         publish("job " + j["job_id"])
         log("done", j["job_id"], "in", res["seconds"], "s")
         continue
-    if time.time() - last_job > IDLE_EXIT:
+    gone = [f for f in os.listdir(OUT) if "__" in f and f.split("__")[0] not in listed]
+    if gone:  # downloaded by the app: drop them so later uploads stay small
+        for f in gone:
+            os.remove(os.path.join(OUT, f))
+        publish("tidy")
+    if time.time() - (STATUS.get("idle_since") or time.time()) > IDLE_EXIT:
         log("no jobs for a while; stopping to save your GPU hours")
         break
     time.sleep(15)
@@ -385,10 +391,10 @@ def active() -> bool:
         time.time() - s.get("started", 0) < 12 * 3600 and s.get("status", {}).get("stage") not in ("stopped", "failed")
 
 
-def refresh_status(kg, env: dict, user: str) -> dict:
-    """Read status.json from the results dataset (small download)."""
+def refresh_status(kg, env: dict, user: str, max_age: float = 0) -> dict:
+    """Read status.json from the results dataset (small download); reuse it if under ``max_age`` s old."""
     s = state()
-    if not s.get("session"):
+    if not s.get("session") or time.time() - s.get("status_checked", 0) < max_age:
         return s
     with tempfile.TemporaryDirectory() as td:
         try:
@@ -421,21 +427,43 @@ def _read_downloaded(d: Path, name: str):
 
 def enqueue(kg, env: dict, user: str, job: dict, ref_audio: Path | None = None) -> None:
     """Add a job; ``ref_audio`` (a short MP3) is uploaded with it as ``job['ref']``."""
-    if ref_audio is not None and ref_audio.exists():
-        refs_dir().mkdir(parents=True, exist_ok=True)
-        name = f"ref_{job['job_id']}.mp3"
-        (refs_dir() / name).write_bytes(ref_audio.read_bytes())
-        job["ref"] = name
+    enqueue_many(kg, env, user, [(job, ref_audio)])
+
+
+def enqueue_many(kg, env: dict, user: str, items: list[tuple[dict, Path | None]]) -> None:
+    """Add several jobs in one upload; the notebook runs them in this order."""
+    for job, ref_audio in items:
+        if ref_audio is not None and ref_audio.exists():
+            refs_dir().mkdir(parents=True, exist_ok=True)
+            name = f"ref_{job['job_id']}.mp3"
+            (refs_dir() / name).write_bytes(ref_audio.read_bytes())
+            job["ref"] = name
     with _lock:
         s = state()
-        s.setdefault("jobs", []).append(job)
-        s["jobs"] = s["jobs"][-6:]
+        pending = s.setdefault("jobs", [])
+        if len(pending) + len(items) > MAX_PENDING:
+            raise RuntimeError(f"At most {MAX_PENDING} builds can wait in a session; let some finish first.")
+        pending.extend(j for j, _ in items)
+        _save_state(s)
+        _publish_jobs(kg, env, user, {"session": s["session"], "stop": False, "jobs": s["jobs"]})
+
+
+def forget(kg, env: dict, user: str, job_ids: list[str]) -> None:
+    """Take finished (downloaded), failed or cancelled jobs off the list. A job the notebook hasn't
+    started is then never run, and the notebook deletes the job's result files."""
+    with _lock:
+        s = state()
+        before = len(s.get("jobs", []))
+        s["jobs"] = [j for j in s.get("jobs", []) if j["job_id"] not in job_ids]
+        if len(s["jobs"]) == before:
+            return
         keep = {j.get("ref") for j in s["jobs"]}
         for f in refs_dir().glob("ref_*.mp3") if refs_dir().exists() else []:
             if f.name not in keep:
                 f.unlink(missing_ok=True)
         _save_state(s)
-        _publish_jobs(kg, env, user, {"session": s["session"], "stop": False, "jobs": s["jobs"]})
+        if s.get("session") and not s.get("stopped"):
+            _publish_jobs(kg, env, user, {"session": s["session"], "stop": False, "jobs": s["jobs"]})
 
 
 def stop(kg, env: dict, user: str) -> dict:

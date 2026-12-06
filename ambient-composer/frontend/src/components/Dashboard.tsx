@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, beatApi, ensureLiveSession } from "../api";
+import { api, beatApi } from "../api";
+import { RunListPanel } from "./RunList";
 import type { BeatListItem, ProjectListItem } from "../types";
 
 export function Dashboard({ go }: { go: (hash: string) => void }) {
@@ -15,15 +16,10 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
   };
   useEffect(load, []);
 
-  const openBeat = (id: string) => {
-    ensureLiveSession().catch((e) => setErr(`Kaggle session: ${e.message}`));
-    go(`#/beats/${id}`);
-  };
+  const openBeat = (id: string) => go(`#/beats/${id}`);
   const newBeat = async () => {
     try {
-      const live = ensureLiveSession().catch((e) => setErr(`Kaggle session: ${e.message}`));
       go(`#/beats/${(await beatApi.create(beatName || "Untitled beat")).id}`);
-      await live;
     } catch (e: any) {
       setErr(e.message);
     }
@@ -78,6 +74,7 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
         </div>
       </section>
       {err && <div className="banner error">{err}</div>}
+      <RunListPanel go={go} />
       <section>
         <h2 className="section-title">Your beats</h2>
         {beats === null ? <p className="muted">Loading…</p> : beats.length === 0 ? <p className="muted">No beats yet.</p> : (

@@ -329,6 +329,8 @@ export interface Beat {
   understand_job?: Job;
   last_job?: { id: string; caption?: string; log?: string };
   caption_preview: string;
+  in_run_list: boolean;
+  live_active: boolean;
   options: { genres: string[]; moods: string[]; quick_feedback: string[] };
 }
 
@@ -393,6 +395,28 @@ export interface LiveSession {
   error?: string | null;
   hint?: string | null;
   url?: string;
+  pending?: number;
+  idle_left?: number | null;
+  sent?: number;
+  started_now?: boolean;
+}
+
+export interface RunListItem {
+  bid: string;
+  name: string;
+  added: number;
+  genres: string[];
+  moods: string[];
+  variations: number;
+  duration: number;
+  minutes: number;
+  reference: boolean;
+}
+
+export interface RunList {
+  items: RunListItem[];
+  minutes: number;
+  max: number;
 }
 
 export type SongStem = "original" | "instrumental" | "vocals";

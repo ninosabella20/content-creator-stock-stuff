@@ -78,6 +78,17 @@ fading resolution arc is visible, and loudness stays within roughly −13 to −
 * Browser: upload through the page, a real Fast separation, stem switching, download names,
   phone width without horizontal scrolling, no console errors.
 
+## Beat Maker run list
+
+Automated (`tests/test_beats.py`, simulated Kaggle): Generate with no session adds the beat to the
+run list; Run all starts a session and sends every build in one upload; the simulated notebook runs
+them in order and each beat gets its versions; downloaded builds are taken off the session's list so
+the notebook deletes their files; with the session up, Regenerate goes straight to it; a build
+cancelled before it starts never runs; a long line of builds ahead doesn't time out as long as they
+keep finishing, while a silent session gives up after 40 minutes. Checked in a browser at desktop and
+phone width (no console errors). **Not verified on Kaggle yet:** the notebook's new idle timer (30 min
+after the last build) and its file tidying.
+
 ## Beat Maker reference tracks
 
 * `tools/make_test_beats.py` makes trap (140 BPM, half-time clap, 16th hats with rolls, 808),

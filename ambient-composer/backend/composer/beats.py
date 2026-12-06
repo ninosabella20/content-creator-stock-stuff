@@ -2,7 +2,7 @@
 
 A *beat* is a little project: the description (genre, mood, tempo, ...), the
 feedback given so far, and every generated version. Each "generate" runs one
-Kaggle job that makes 1-4 variations; results are downloaded, stored as FLAC,
+job in the live Kaggle session (kaggle_live) that makes 1-4 variations; results are downloaded, stored as FLAC,
 and get an MP3 preview and waveform like any other track in the app.
 
 Only the text description is sent to Kaggle (and the open model it downloads);
@@ -10,28 +10,24 @@ a reference track is analysed locally and only its measured traits are used.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
 import uuid
 from pathlib import Path
 
-from . import audio_io, jobs, kaggle_job, kaggle_live, store
+from . import audio_io, jobs, kaggle_live, store
 
-KERNEL_SLUG = "music-studio-beat-maker"
-MAX_QUEUE_S = 90 * 60   # give up if Kaggle hasn't started the run by then
-MAX_RUN_S = 45 * 60     # Kaggle kills the run after this (push --timeout)
+MAX_RUN_LIST = 8        # builds prepared for the next Kaggle session
 _cancel: set[str] = set()  # beat ids whose running job the user cancelled
 
 
 def request_cancel(bid: str) -> None:
     _cancel.add(bid)
-_kaggle_lock = threading.Lock()  # one Kaggle job at a time (same notebook)
+_run_list_lock = threading.Lock()
 
 
 def _sleep(seconds: float) -> None:  # separate so tests can skip the polling delays
@@ -351,7 +347,7 @@ def start_understand(bid: str) -> dict:
     if not kaggle_live.active():
         raise jobs.JobError("Start the Kaggle session first (open the Kaggle tab and click Run All).")
     _kaggle_env()
-    return jobs.submit("beat-" + bid, "understand", _live_understand_job, bid)
+    return jobs.submit("beat-" + bid, "understand", _live_understand_job, bid, io=True)
 
 
 def _live_understand_job(progress, bid: str) -> dict:
@@ -359,9 +355,12 @@ def _live_understand_job(progress, bid: str) -> dict:
     job = {"job_id": job_id, "type": "understand", "created": time.time()}
     env, user = _kaggle_env()
     progress(0.05, "Sending the clip to your Kaggle session")
-    kaggle_live.enqueue(kaggle, env, user, job, _path(bid) / "reference.mp3")
+    try:
+        kaggle_live.enqueue(kaggle, env, user, job, _path(bid) / "reference.mp3")
+    except RuntimeError as e:
+        raise jobs.JobError(str(e)) from e
     dl = beats_dir() / bid / "incoming" / job_id
-    res = _await_live(bid, job_id, dl, progress, "Kaggle: the music model is listening", limit_min=30)
+    res = _await_live(bid, job_id, dl, progress, "Kaggle: the music model is listening", limit_min=25)
     shutil.rmtree(dl, ignore_errors=True)
     if not res.get("ok"):
         raise jobs.JobError(f"The music model couldn't describe the clip: {res.get('error')}")
@@ -377,11 +376,89 @@ def _live_understand_job(progress, bid: str) -> dict:
 
 # --------------------------------------------------------------- generation
 def start_generate(bid: str) -> dict:
-    d = load(bid)
+    """Generate now if a Kaggle session is running (or starting); otherwise put the beat on the run list."""
+    load(bid)
     _kaggle_env()  # fail fast with a clear message if not configured
-    if kaggle_live.active():
-        return jobs.submit("beat-" + bid, "generate", _live_generate_job, bid, d["spec"], list(d["feedback"]))
-    return jobs.submit("beat-" + bid, "generate", _generate_job, bid, d["spec"], list(d["feedback"]))
+    if not kaggle_live.active():
+        run_list_add(bid)
+        return {"run_list": True}
+    return jobs.submit("beat-" + bid, "generate", _live_generate_job, bid, None, io=True)
+
+
+# ------------------------------------------------------------ run list
+# Builds prepared while no Kaggle session is running. "Run all" starts a session (if needed) and sends
+# every build at once; the notebook works through them back to back as soon as it has a GPU.
+def _run_list_path() -> Path:
+    return store.ROOT / "run_list.json"
+
+
+def _run_items() -> list[dict]:
+    items = (store.read_json(_run_list_path(), {}) or {}).get("items", [])
+    return [i for i in items if _path(i["bid"]).joinpath("beat.json").exists()]
+
+
+def _save_run_items(items: list[dict]) -> None:
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    store.save_json(_run_list_path(), {"items": items})
+
+
+def in_run_list(bid: str) -> bool:
+    return any(i["bid"] == bid for i in _run_items())
+
+
+def run_list_add(bid: str) -> dict:
+    load(bid)
+    with _run_list_lock:
+        items = _run_items()
+        if not any(i["bid"] == bid for i in items):
+            if len(items) >= MAX_RUN_LIST:
+                raise jobs.JobError(f"The run list holds {MAX_RUN_LIST} builds; run them or remove one first.")
+            items.append({"bid": bid, "added": time.time()})
+            _save_run_items(items)
+    return run_list_view()
+
+
+def run_list_remove(bid: str) -> dict:
+    with _run_list_lock:
+        _save_run_items([i for i in _run_items() if i["bid"] != bid])
+    return run_list_view()
+
+
+def _minutes(spec: dict) -> float:
+    """Rough GPU minutes for one build: ~2.5 min per 3 min of audio, plus a little per job."""
+    return 0.3 + spec.get("variations", 2) * spec.get("duration", 90) / 180 * 2.5
+
+
+def run_list_view() -> dict:
+    out = []
+    for i in _run_items():
+        d = load(i["bid"])
+        s = d["spec"]
+        out.append({"bid": d["id"], "name": d["name"], "added": i["added"], "genres": s["genres"], "moods": s["moods"],
+                    "variations": s["variations"], "duration": s["duration"], "minutes": round(_minutes(s), 1),
+                    "reference": bool(d.get("reference")) and bool(s.get("use_reference_audio"))})
+    return {"items": out, "minutes": round(sum(x["minutes"] for x in out), 1), "max": MAX_RUN_LIST}
+
+
+def run_all() -> dict:
+    """Start a session if none is running, then send every build on the run list in one upload."""
+    env, user = _kaggle_env()
+    started = False
+    if not kaggle_live.active():
+        kaggle_live.start(kaggle, env, user)
+        started = True
+    with _run_list_lock:
+        items = [i for i in _run_items() if not jobs.running("beat-" + i["bid"], "generate")]
+        prepared = [(i["bid"], *_prepare_job(i["bid"])) for i in items]
+        if prepared:
+            try:
+                kaggle_live.enqueue_many(kaggle, env, user, [(job, ref) for _, job, ref in prepared])
+            except RuntimeError as e:
+                raise jobs.JobError(str(e)) from e
+        for bid, job, _ in prepared:
+            jobs.submit("beat-" + bid, "generate", _live_generate_job, bid, job, io=True)
+        _save_run_items([])
+    return {**live_view(), "sent": len(prepared), "started_now": started}
 
 
 # ------------------------------------------------------------ live session
@@ -405,7 +482,11 @@ def live_view(refresh: bool = False) -> dict:
     if kaggle_live.active() and st.get("stage") in (None, "waiting for Run All", "not started") and waited > 6 * 60:
         hint = ("Nothing heard from the Kaggle tab yet. Did you click Run All? If it shows a message about a "
                 "secret, add KAGGLE_API_TOKEN under Add-ons → Secrets (see Settings).")
+    idle_left = None
+    if st.get("idle_since") and st.get("idle_exit") and not s.get("jobs"):
+        idle_left = max(0, int(st["idle_since"] + st["idle_exit"] - time.time()))
     return {"configured": True, "active": kaggle_live.active(), "session": s.get("session"),
+            "pending": len(s.get("jobs", [])), "idle_left": idle_left,
             "started": s.get("started"), "stage": st.get("stage", "waiting for Run All"),
             "ready": bool(st.get("ready")), "error": st.get("error"), "hint": hint,
             "url": kaggle_live.notebook_url(user)}
@@ -417,57 +498,92 @@ def live_stop() -> dict:
     return live_view()
 
 
-def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_min: int = 50) -> dict:
-    """Poll the live session until ``job_id`` has a published result; returns it (files in ``dl``)."""
+def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_min: int = 40) -> dict:
+    """Poll the live session until ``job_id`` has a published result; returns it (files in ``dl``).
+
+    Gives up after ``limit_min`` minutes in which the session showed no progress at all (a long queue of
+    builds ahead of this one is fine as long as they keep finishing). The job is taken off the session's
+    list when this returns or fails, so a cancelled job that hasn't started never runs."""
     env, user = _kaggle_env()
     _cancel.discard(bid)
     t0 = _now()
-    while True:
-        if bid in _cancel:
-            _cancel.discard(bid)
-            raise jobs.JobError("Cancelled. (If the Kaggle tab already started this job it finishes there "
-                                "but isn't used.)")
-        s = kaggle_live.refresh_status(kaggle, env, user)
-        st = s.get("status", {})
-        el = _now() - t0
-        stage = st.get("stage") or "waiting for Run All"
-        if stage == "failed":
-            raise jobs.JobError(f"The Kaggle session failed: {st.get('error')}")
-        if stage in ("stopped",) or not kaggle_live.active():
-            raise jobs.JobError("The Kaggle session has stopped. Open the Beat Maker again to start a new one.")
-        if job_id in (st.get("done") or []):
-            progress(0.88, "Downloading from Kaggle")
-            res = kaggle_live.fetch_result(kaggle, env, user, job_id, dl)
-            if res is not None:
-                return res
-        else:
-            busy = st.get("current") == job_id
-            msg = {"waiting for Run All": "Waiting for the Kaggle tab: click Run All there",
-                   "starting": "Kaggle tab started", "installing the music model": "Kaggle tab: installing the "
-                   "music model (about 3–5 min, once per session)", "loading the model": "Kaggle tab: "
-                   "loading the model", "ready": "In the queue of your Kaggle session"}.get(stage)
-            msg = busy_msg if busy else msg or "In the queue of your Kaggle session"
-            p = 0.6 if busy else 0.15 if stage not in ("ready", "generating", "listening to your reference") else 0.4
-            progress(p, f"{msg} · {int(el // 60)} min")
-        if el > limit_min * 60:
-            raise jobs.JobError(f"No result from the Kaggle session after {limit_min} minutes.")
-        _sleep(25 if limit_min > 30 else 15)
+    seen = None
+    try:
+        while True:
+            if bid in _cancel:
+                _cancel.discard(bid)
+                st = kaggle_live.state().get("status", {})
+                raise jobs.JobError("Cancelled." + (" (Kaggle had already started it; it finishes there but isn't "
+                                                   "used.)" if st.get("current") == job_id else ""))
+            s = kaggle_live.refresh_status(kaggle, env, user, max_age=kaggle_live.STATUS_MAX_AGE)
+            st = s.get("status", {})
+            stage = st.get("stage") or "waiting for Run All"
+            if stage == "failed":
+                raise jobs.JobError(f"The Kaggle session failed: {st.get('error')}")
+            if stage in ("stopped",) or not kaggle_live.active():
+                raise jobs.JobError("The Kaggle session has stopped. Press Generate to put this on the run list, "
+                                    "then Run all.")
+            mark = (stage, st.get("current"), len(st.get("done") or []))
+            if mark != seen:
+                seen, t0 = mark, _now()
+            el = _now() - t0
+            if job_id in (st.get("done") or []):
+                progress(0.88, "Downloading from Kaggle")
+                res = kaggle_live.fetch_result(kaggle, env, user, job_id, dl)
+                if res is not None:
+                    return res
+            elif st.get("current") == job_id:
+                progress(0.6, busy_msg)
+            else:
+                ahead = None
+                if stage in ("ready", "generating", "listening to your reference"):
+                    q = [st.get("current")] if st.get("current") else []
+                    q += st.get("queue") or []
+                    ahead = q.index(job_id) if job_id in q else len(q)
+                msg = {"waiting for Run All": "Waiting for the Kaggle tab: click Run All there (if Kaggle shows a "
+                       "queue for a GPU, it starts by itself)", "starting": "Kaggle tab started",
+                       "installing the music model": "Kaggle tab: installing the music model (about 3–5 min, once "
+                       "per session)", "loading the model": "Kaggle tab: loading the model"}.get(stage)
+                if ahead:
+                    msg = f"Up next on Kaggle: {ahead} build{'s' if ahead > 1 else ''} ahead of this one"
+                progress(0.15 if ahead is None else 0.4, msg or "In the queue of your Kaggle session")
+            if el > limit_min * 60:
+                raise jobs.JobError(f"No progress from the Kaggle session for {limit_min} minutes.")
+            _sleep(20)
+    finally:
+        try:
+            kaggle_live.forget(kaggle, env, user, [job_id])
+        except Exception:  # noqa: BLE001 - tidying only; the notebook keeps the files a little longer
+            pass
 
 
-def _live_generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
-    job_id = uuid.uuid4().hex[:8]
+def _prepare_job(bid: str) -> tuple[dict, Path | None]:
+    """The job for the beat's current description (and its reference clip, if it guides generation)."""
     d = load(bid)
-    caption = build_caption(spec, feedback, model_caption(d))
+    spec = d["spec"]
+    job_id = uuid.uuid4().hex[:8]
+    caption = build_caption(spec, d["feedback"], model_caption(d))
     job = {"job_id": job_id, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
            "duration": spec.get("duration", 90), "variations": spec.get("variations", 2), "created": time.time()}
     ref = _path(bid) / "reference.mp3"
     use_ref = bool(spec.get("use_reference_audio") and ref.exists())
     _set_job_state(bid, job_id, caption=caption)
+    return job, (ref if use_ref else None)
+
+
+def _live_generate_job(progress, bid: str, job: dict | None = None) -> dict:
+    """Send the beat's build to the session (unless ``job`` was already sent) and import the results."""
     env, user = _kaggle_env()
-    progress(0.05, "Sending to your Kaggle session")
-    kaggle_live.enqueue(kaggle, env, user, job, ref if use_ref else None)
-    dl = beats_dir() / bid / "incoming" / job_id
-    res = _await_live(bid, job_id, dl, progress, "Generating on Kaggle")
+    if job is None:
+        job, ref = _prepare_job(bid)
+        progress(0.05, "Sending to your Kaggle session")
+        try:
+            kaggle_live.enqueue(kaggle, env, user, job, ref)
+        except RuntimeError as e:
+            raise jobs.JobError(str(e)) from e
+    use_ref = bool(job.get("ref"))
+    dl = beats_dir() / bid / "incoming" / job["job_id"]
+    res = _await_live(bid, job["job_id"], dl, progress, "Generating on Kaggle")
     if not res.get("ok"):
         raise jobs.JobError(f"Generation failed on Kaggle: {res.get('error')}")
     progress(0.93, "Preparing your beats")
@@ -477,126 +593,6 @@ def _live_generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> 
     shutil.rmtree(dl, ignore_errors=True)
     return {"versions": added}
 
-
-def _generate_job(progress, bid: str, spec: dict, feedback: list[dict]) -> dict:
-    job_id = uuid.uuid4().hex[:8]
-    caption = build_caption(spec, feedback)
-    job = {"job_id": job_id, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
-           "timesig": "4", "duration": spec.get("duration", 90), "variations": spec.get("variations", 2),
-           "steps": 8, "expires_at": time.time() + MAX_QUEUE_S + 5 * 60}
-    _set_job_state(bid, job_id, caption=caption)
-    progress(0.02, "Waiting for the Kaggle GPU (one job at a time)")
-    with _kaggle_lock:
-        env, user = _kaggle_env()
-        kid = f"{user}/{KERNEL_SLUG}"
-        with tempfile.TemporaryDirectory() as td:
-            td = Path(td)
-            (td / "beat_job.py").write_text(kaggle_job.render_script(job))
-            (td / "kernel-metadata.json").write_text(json.dumps(kaggle_job.kernel_metadata(user, KERNEL_SLUG)))
-            progress(0.05, "Sending the job to Kaggle")
-            kaggle(["kernels", "push", "-p", str(td), "--accelerator", "NvidiaTeslaT4", "-t", str(MAX_RUN_S)],
-                   env, timeout=180)
-        _cancel.discard(bid)
-        try:
-            status = _wait_for_kaggle(bid, kid, env, progress)
-        except BaseException as e:
-            # stop the run on Kaggle so it doesn't use GPU hours after we gave up
-            progress(0.9, "Stopping the run on Kaggle")
-            _stop_on_kaggle(kid, env)
-            if isinstance(e, jobs.JobError):
-                raise jobs.JobError(str(e) + " The run was stopped on Kaggle (its notebook was removed; "
-                                    "it is recreated next time).") from e
-            raise
-        progress(0.88, "Downloading the results")
-        dl = beats_dir() / bid / "incoming" / job_id
-        dl.mkdir(parents=True, exist_ok=True)
-        kaggle(["kernels", "output", kid, "-p", str(dl), "-o", "-q"], env, timeout=600)
-    res = store.read_json(dl / "result.json", None)
-    log_tail = ""
-    if (dl / "log.txt").exists():
-        log_tail = "\n".join((dl / "log.txt").read_text(errors="replace").splitlines()[-25:])
-    if not res or res.get("job_id") != job_id:
-        raise jobs.JobError(f"Kaggle run finished ({status}) without results for this job. " + log_tail[-400:])
-    if not res.get("ok"):
-        _set_job_state(bid, job_id, log=log_tail)
-        raise jobs.JobError(f"Generation failed on Kaggle at stage '{res.get('stage')}': {res.get('error')}")
-    progress(0.93, "Preparing your beats")
-    added = _import_versions(bid, job, res, dl)
-    shutil.rmtree(dl, ignore_errors=True)
-    return {"versions": added}
-
-
-
-def _wait_for_kaggle(bid: str, kid: str, env: dict, progress) -> str:
-    """Poll Kaggle until the run completes or fails; returns 'complete' or 'error'."""
-    t0 = _now()
-    t_run = None  # when Kaggle actually started running it
-    stages = [(90, 0.2, "Starting up and installing the music model"), (420, 0.35, "Installing the music model"),
-              (720, 0.5, "Downloading / loading the model"), (1e9, 0.65, "Generating your beats")]
-    status = "queued"
-    last_logs = 0.0
-    _sleep(20)
-    while True:
-        if bid in _cancel:
-            _cancel.discard(bid)
-            raise jobs.JobError("Cancelled.")
-        out = kaggle(["kernels", "status", kid], env, timeout=60)
-        m = re.search(r'has status "([^"]+)"', out)
-        st = (m.group(1) if m else out).lower()
-        now = _now()
-        if "complete" in st:
-            status = "complete"
-            break
-        if "error" in st or "cancel" in st:
-            status = "error"
-            break
-        if "running" in st:
-            if t_run is None:
-                t_run = now
-            el = now - t_run
-            if el > MAX_RUN_S + 120:
-                raise jobs.JobError("The Kaggle run took longer than 45 minutes.")
-            if now - last_logs > 45:
-                last_logs = now
-                live = _live_stage(kid, env)
-                if live:
-                    progress(min(0.85, {"checking GPU": 0.2, "installing ACE-Step": 0.3, "downloading the model": 0.5,
-                                        "generating": 0.7}.get(live, 0.6)),
-                             f"Running on Kaggle: {live} · {int(el // 60)} min")
-                    _sleep(20)
-                    continue
-            for lim, p, msg in stages:
-                if el < lim:
-                    progress(min(0.85, p + 0.15 * min(1, el / max(lim, 1))),
-                             f"Running on Kaggle: {msg.lower()} (estimate) · {int(el // 60)} min")
-                    break
-        else:  # queued / waiting for a GPU
-            waited = now - t0
-            progress(0.08, f"Waiting in Kaggle's queue for a free GPU · {int(waited // 60)} min "
-                           "(Kaggle's free GPUs can be busy; the run starts by itself)")
-            if waited > MAX_QUEUE_S:
-                raise jobs.JobError("Kaggle didn't give the run a GPU within 90 minutes (its free GPUs are busy). "
-                                    "Try again later.")
-        _sleep(20)
-    return status
-
-
-def _live_stage(kid: str, env: dict) -> str | None:
-    """Last '== stage:' line from the live Kaggle log (None if unavailable)."""
-    try:
-        out = kaggle(["kernels", "logs", kid], env, timeout=60)
-    except Exception:  # noqa: BLE001 - logs are a nice-to-have
-        return None
-    found = re.findall(r"== stage: ([\w \-]+)", out)
-    return found[-1].strip() if found else None
-
-
-def _stop_on_kaggle(kid: str, env: dict) -> None:
-    """Best effort: deleting the app's notebook removes its queued/running run."""
-    try:
-        kaggle(["kernels", "delete", kid, "-y"], env, timeout=120)
-    except Exception:  # noqa: BLE001
-        pass
 
 def _set_job_state(bid: str, job_id: str, **kw) -> None:
     def upd(d):
@@ -676,5 +672,7 @@ def view(bid: str) -> dict:
         last = [x for x in jobs._jobs.values() if x["project_id"] == "beat-" + bid and x["type"] == "understand"]
         if last:
             d["understand_job"] = jobs.public(sorted(last, key=lambda x: x["created"])[-1])
+    d["in_run_list"] = in_run_list(bid)
+    d["live_active"] = kaggle_live.active()
     d["options"] = {"genres": GENRES, "moods": MOODS, "quick_feedback": list(QUICK_FEEDBACK)}
     return d

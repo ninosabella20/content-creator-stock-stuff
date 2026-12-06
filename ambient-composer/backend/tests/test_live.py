@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from composer import audio_io, beats, kaggle_live
+from conftest import FakeKaggleLive
 
 
 def test_worker_notebook_is_valid():
@@ -19,46 +20,6 @@ def test_worker_notebook_is_valid():
     ast.parse(server)
     assert 'JOBS = f"{USER}/music-studio-jobs"' in code and "KAGGLE_API_TOKEN" in code
     assert kaggle_live.notebook_url("tester") == "https://www.kaggle.com/code/tester/music-studio-live/edit"
-
-
-class FakeKaggleLive:
-    def __init__(self):
-        self.datasets = {}  # id -> {filename: bytes}
-        self.pushed = None
-
-    def worker_publish(self, files: dict):
-        self.datasets["tester/music-studio-results"].update(files)
-
-    def __call__(self, args, env, timeout=300):
-        assert env.get("KAGGLE_API_TOKEN") == "test-token"
-        cmd = args[:2]
-        if cmd == ["kernels", "push"]:
-            folder = Path(args[args.index("-p") + 1])
-            meta = json.loads((folder / "kernel-metadata.json").read_text())
-            assert "--no-run" in args and meta["kernel_type"] == "notebook" and meta["enable_gpu"] == "true"
-            self.pushed = json.loads((folder / meta["code_file"]).read_text())
-            return "pushed"
-        if cmd == ["datasets", "status"]:
-            if args[2] not in self.datasets:
-                raise RuntimeError("404")
-            return "ready"
-        if cmd in (["datasets", "create"], ["datasets", "version"]):
-            folder = Path(args[args.index("-p") + 1])
-            meta = json.loads((folder / "dataset-metadata.json").read_text())
-            if cmd[1] == "create":
-                assert meta["id"] not in self.datasets
-            files = {f.name: f.read_bytes() for f in folder.iterdir() if f.name != "dataset-metadata.json"}
-            self.datasets[meta["id"]] = files
-            return "ok"
-        if cmd == ["datasets", "download"]:
-            ds, name = args[2], args[args.index("-f") + 1]
-            dest = Path(args[args.index("-p") + 1])
-            data = self.datasets.get(ds, {}).get(name)
-            if data is None:
-                raise RuntimeError("404 file")
-            (dest / name).write_bytes(data)
-            return "downloaded"
-        raise AssertionError(args)
 
 
 def test_live_session_generates_through_the_kaggle_tab(data_dir, monkeypatch):
@@ -101,7 +62,7 @@ def test_live_session_generates_through_the_kaggle_tab(data_dir, monkeypatch):
 
     monkeypatch.setattr(beats, "_sleep", notebook_step)
     msgs = []
-    out = beats._live_generate_job(lambda p, m: msgs.append(m), b["id"], beats.load(b["id"])["spec"], [])
+    out = beats._live_generate_job(lambda p, m: msgs.append(m), b["id"])
     assert len(out["versions"]) == 2
     d = beats.load(b["id"])
     assert [v["number"] for v in d["versions"]] == [1, 2] and d["versions"][0]["bpm"] == 100
@@ -129,7 +90,7 @@ def test_live_session_failure_is_reported(data_dir, monkeypatch):
     monkeypatch.setattr(beats, "_sleep", lambda s: None)
     b = beats.create("x")
     with pytest.raises(jobs.JobError, match="install: boom"):
-        beats._live_generate_job(lambda p, m: None, b["id"], b["spec"], [])
+        beats._live_generate_job(lambda p, m: None, b["id"])
     assert shutil and time
 
 
@@ -187,7 +148,7 @@ def test_reference_clip_is_heard_and_guides_generation(data_dir, monkeypatch, tm
     assert "vocal" not in style and "male" not in style and len(cap) <= 512
 
     beats.set_spec(b["id"], {"variations": 1})
-    out = beats._live_generate_job(lambda p, m: None, b["id"], beats.load(b["id"])["spec"], [])
+    out = beats._live_generate_job(lambda p, m: None, b["id"])
     gen = [j for j in seen.values() if j.get("type") != "understand"][0]
     assert gen["ref"].startswith("ref_") and "In the style of" in gen["caption"]
     v = beats.load(b["id"])["versions"][0]
@@ -195,7 +156,7 @@ def test_reference_clip_is_heard_and_guides_generation(data_dir, monkeypatch, tm
 
     # turning the guide off sends no clip; removing the reference clears it
     beats.set_spec(b["id"], {"use_reference_audio": False})
-    beats._live_generate_job(lambda p, m: None, b["id"], beats.load(b["id"])["spec"], [])
+    beats._live_generate_job(lambda p, m: None, b["id"])
     assert "ref" not in list(seen.values())[-1]
     d = beats.clear_reference(b["id"])
     assert d["reference"] is None and not ref_mp3.exists()

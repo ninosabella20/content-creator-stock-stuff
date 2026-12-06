@@ -352,6 +352,27 @@ def live_status(refresh: int = 0):
     return beats.live_view(refresh=bool(refresh))
 
 
+@app.get("/api/run-list")
+def run_list():
+    return beats.run_list_view()
+
+
+@app.post("/api/run-list/run")
+def run_list_run():
+    return beats.run_all()
+
+
+@app.post("/api/run-list/{bid}")
+def run_list_add(bid: str):
+    _beat(bid)
+    return beats.run_list_add(bid)
+
+
+@app.delete("/api/run-list/{bid}")
+def run_list_remove(bid: str):
+    return beats.run_list_remove(bid)
+
+
 @app.post("/api/live/stop")
 def live_stop():
     return beats.live_stop()

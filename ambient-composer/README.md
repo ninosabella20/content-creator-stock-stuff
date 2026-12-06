@@ -21,11 +21,19 @@ text) and regenerate. Versions download as MP3, WAV or FLAC, or go straight into
 It runs the open-source **ACE-Step 1.5** model (MIT licence) on a **free GPU in your own Kaggle
 account** – nothing is paid. Set it up once under *Settings*: verify your phone number on Kaggle
 (needed for GPU + internet in notebooks), click *Generate New Token* under *API* at
-kaggle.com/settings, paste it with your username. Opening the Beat Maker opens a private notebook
-("Music Studio Live") in a browser tab; click **Run All** there (not *Save Version*) and keep the
-tab open. On a T4 the model sets up in ~3 min per session, then each 3-minute version takes ~2½ min
-(4 versions ≈ 10 min). The one-time Kaggle Secret `KAGGLE_API_TOKEN` (Add-ons → Secrets) lets that
-tab talk to the app. Sessions use the ~30 free GPU hours per week and stop after 25 idle minutes.
+kaggle.com/settings, paste it with your username.
+
+**Run list.** Kaggle's free GPU often has a waiting line, so builds are prepared first: set up a beat
+and press **Add to run list** (up to 8 builds, each with its own settings). On the home page,
+**Start Kaggle session & run all** opens a private notebook ("Music Studio Live") in a browser tab;
+click **Run All** there (not *Save Version*) and keep the tab open. Once Kaggle gives it a GPU, the
+builds run back to back and each beat's page fills with its versions. While the session is up,
+Generate and Regenerate go straight to it, so you can tweak and rerun. *Get in line now* starts a
+session early, so you can keep preparing builds while you wait for the GPU. On a T4 the model sets up
+in ~3 min per session, then each 3-minute version takes ~2½ min (4 versions ≈ 10 min). The one-time
+Kaggle Secret `KAGGLE_API_TOKEN` (Add-ons → Secrets) lets that tab talk to the app. Sessions use the
+~30 free GPU hours per week and stop by themselves 30 minutes after their last build finished (the
+app shows the countdown).
 Artist and song names mean nothing to the model – describe the sound instead.
 
 **Reference tracks.** Drop a song or video at the top of a beat. On your Mac the app takes its
@@ -319,7 +327,7 @@ renders in ~3 min on 4 cores.
 ambient-composer/
   backend/composer/   audio_io, analysis, compat, planner, transitions, dsp, render,
                       service, store, jobs, api, providers/,
-                      beats, kaggle_job, kaggle_live (Beat Maker),
+                      beats, kaggle_live (Beat Maker),
                       separation, roformer, vocal_remover (Vocal Remover)
   backend/tests/      pytest suite (generates its own test soundtrack)
   frontend/src/       React + TypeScript UI (Vite)

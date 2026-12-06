@@ -14,6 +14,9 @@ log = logging.getLogger(__name__)
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="composer-job")
 # Long, all-cores jobs (vocal separation) queue here one at a time, so they never block analysis or renders.
 _heavy = ThreadPoolExecutor(max_workers=1, thread_name_prefix="composer-heavy")
+# Jobs that mostly wait on Kaggle (polling) get their own threads, so a few builds waiting in a
+# session never hold up analysis or renders.
+_io = ThreadPoolExecutor(max_workers=16, thread_name_prefix="composer-io")
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
 
@@ -33,7 +36,7 @@ def running(pid: str, kind: str) -> dict | None:
     return None
 
 
-def submit(pid: str, kind: str, fn, *args, heavy: bool = False) -> dict:
+def submit(pid: str, kind: str, fn, *args, heavy: bool = False, io: bool = False) -> dict:
     with _lock:
         if running(pid, kind):
             raise JobError(f"A {kind} job is already running for this project.")
@@ -64,7 +67,7 @@ def submit(pid: str, kind: str, fn, *args, heavy: bool = False) -> dict:
         job["finished"] = time.time()
         _mirror(job)
 
-    (_heavy if heavy else _pool).submit(run)
+    (_heavy if heavy else _io if io else _pool).submit(run)
     return job
 
 
