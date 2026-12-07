@@ -174,3 +174,108 @@ def test_singing_flow(data_dir, tmp_path, song):
     d = c.delete(f"/api/singing/{sid}/inputs/bv1").json()
     assert "bv1" not in d["inputs"] and d["stale"]
     assert c.delete(f"/api/singing/{sid}").json()["ok"]
+
+
+def test_take_recorded_in_the_page_uses_the_recording_clock(song):
+    inst, bpm, v, _, _ = song
+    a, chroma, oi = _ia(inst, bpm)
+    # punch-in at 0:20 with a 1 s pre-roll: the take's first sample is at 19.0 s in the song
+    take = np.r_[np.zeros(SR), v[20 * SR: 45 * SR]].astype(np.float32)
+    tr = pitch.track(take, SR)
+    vp = {"f0": tr["f0"], "rms": tr["rms"]}
+    ov = singing._onset_env(singing._to16k(take))
+    for clock_error in (0.0, 0.045, -0.06):  # the browser can't see all of the sound card's delay
+        p = singing.place_vocal(vp, ov, a, chroma, oi, known=19.0 + clock_error)
+        assert abs(p["offset"] - 19.0) <= 0.02 and p["sure"] and not p["alternatives"], (clock_error, p)
+        assert "recorded here" in p["how"]
+
+
+def test_recorded_take_through_the_api(data_dir, tmp_path, song):
+    from fastapi.testclient import TestClient
+    from composer.api import app
+    inst, _, v, _, _ = song
+    c = TestClient(app)
+    sid = c.post("/api/singing", json={"name": "Booth"}).json()["id"]
+    f = tmp_path / "beat.flac"
+    audio_io.encode_audio(inst, f, "flac")
+    with open(f, "rb") as fh:
+        c.post(f"/api/singing/{sid}/inputs/inst", files={"file": ("beat.flac", fh, "audio/flac")})
+    take = np.r_[np.zeros(SR), v[30 * SR: 50 * SR]].astype(np.float32)
+    f = tmp_path / "take.wav"
+    audio_io.encode_audio(np.stack([take, take], 1), f, "wav")
+    with open(f, "rb") as fh:
+        r = c.post(f"/api/singing/{sid}/inputs/inst", files={"file": ("take.wav", fh, "audio/wav")},
+                   data={"recorded_offset": "29.0"})
+    assert r.status_code == 400  # the beat can't be "recorded"
+    with open(f, "rb") as fh:
+        d = c.post(f"/api/singing/{sid}/inputs/lead", files={"file": ("take.wav", fh, "audio/wav")},
+                   data={"recorded_offset": "29.03"}).json()
+    assert d["inputs"]["lead"]["recorded"]["offset"] == 29.03 and d["inputs"]["lead"]["name"].startswith("Recorded")
+    c.post(f"/api/singing/{sid}/make")
+    d = _wait(c, sid)
+    lead = d["result"]["vocals"]["lead"]
+    assert abs(lead["offset"] - 29.0) <= 0.02 and "recorded here" in lead["how"] and not lead["bleed"]
+    assert lead["lost_start"] == 0  # the silent pre-roll isn't "lost singing"
+
+    # the finished song can go on an album, kept as it is (no cutting through the lyrics)
+    src = c.get("/api/albums/song-sources").json()
+    assert any(s["sid"] == sid and abs(s["duration"] - d["result"]["duration"]) < 0.01 for s in src)
+    aid = c.post("/api/albums", json={"title": "With Vocals"}).json()["id"]
+    al = c.post(f"/api/albums/{aid}/tracks", json={"items": [{"sid": sid}]}).json()
+    t = al["tracks"][0]
+    assert t["vocals"] and t["trim"] is False
+    c.post(f"/api/albums/{aid}/plan", json={"seed": 1})
+    t0 = time.time()
+    while time.time() - t0 < 240:
+        al = c.get(f"/api/albums/{aid}").json()
+        if (al.get("job") or {}).get("status") in ("done", "error"):
+            break
+        time.sleep(0.2)
+    assert al["job"]["status"] == "done", al["job"]
+    ch = al["plan"]["tracks"][t["id"]]["choice"]
+    assert ch["kind"] == "asis" and abs(ch["length"] - d["result"]["duration"]) <= 1.5
+
+
+def test_trim_the_beat_before_the_vocals(data_dir, tmp_path):
+    from fastapi.testclient import TestClient
+    from composer.api import app
+    inst, bpm = mtb.song("house", 300, 7)
+    c = TestClient(app)
+    sid = c.post("/api/singing", json={"name": "Trimmed"}).json()["id"]
+    assert c.get(f"/api/singing/{sid}/trim").status_code == 400  # no beat yet
+
+    def up(slot, x, name):
+        f = tmp_path / name
+        audio_io.encode_audio(x if x.ndim == 2 else np.stack([x, x], 1), f, "flac")
+        with open(f, "rb") as fh:
+            r = c.post(f"/api/singing/{sid}/inputs/{slot}", files={"file": (name, fh, "audio/flac")})
+        return r
+    up("inst", inst, "beat.flac")
+    full = len(inst) / SR
+    t = c.get(f"/api/singing/{sid}/trim").json()
+    assert abs(t["full"] - full) < 0.1 and not t["locked"] and t["current"] is None
+    lens = [o["length"] for o in t["options"]]
+    assert lens and all(160 <= n <= 420 and n < full for n in lens)
+    pick = min(lens, key=lambda n: abs(n - 210))
+    d = c.post(f"/api/singing/{sid}/trim", json={"length": pick}).json()
+    i = d["inputs"]["inst"]
+    assert i["trim"]["length"] == pick and abs(i["duration"] - pick) <= 1.0 and i["name"] == "beat"
+    y = singing._load_input(sid, "inst")
+    assert np.abs(y[-int(0.3 * SR):]).max() < 0.01  # rings out to silence, no hard stop
+    assert c.get(f"/api/singing/{sid}/trim").json()["current"]["length"] == pick
+    # retrimming starts from the full beat, not the trimmed one
+    other = max(lens)
+    d = c.post(f"/api/singing/{sid}/trim", json={"length": other}).json()
+    assert abs(d["inputs"]["inst"]["duration"] - other) <= 1.0
+    assert c.post(f"/api/singing/{sid}/trim", json={"length": 1}).status_code == 400
+    # vocals lock it: they're placed on the beat as it is
+    v, _ = mtb.singer("house", 40, 7)
+    assert up("lead", v, "lead.flac").status_code == 200
+    assert c.get(f"/api/singing/{sid}/trim").json()["locked"]
+    r = c.post(f"/api/singing/{sid}/trim", json={"length": pick})
+    assert r.status_code == 400 and "before adding vocals" in r.json()["detail"]
+    c.delete(f"/api/singing/{sid}/inputs/lead")
+    # back to the full beat
+    d = c.post(f"/api/singing/{sid}/trim", json={"length": None}).json()
+    assert "trim" not in d["inputs"]["inst"] and abs(d["inputs"]["inst"]["duration"] - full) < 0.1
+    assert not singing._input_path(sid, "inst_full", "npy").exists()

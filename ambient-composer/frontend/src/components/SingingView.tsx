@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { albumApi, singApi } from "../api";
 import { usePlayer } from "../player";
-import type { AlbumSource, SingListItem, SingSession, SingSettings, SingSlot } from "../types";
+import type { AlbumSource, SingListItem, SingSession, SingSettings, SingSlot, SingTrimOptions } from "../types";
 import { fmtTime } from "../util";
 import { JobBar } from "./JobBar";
+import { Recorder } from "./Recorder";
 import { Waveform } from "./Waveform";
 
 const SLOTS: { slot: SingSlot; label: string; help: string }[] = [
@@ -92,9 +93,9 @@ export function SingingEditor({ sid, go }: { sid: string; go: (h: string) => voi
   };
   if (!s) return err ? <div className="banner error">{err}</div> : <p className="muted">Loading…</p>;
   const ready = !!s.inputs.inst && !!s.inputs.lead;
-  const upload = async (slot: SingSlot, f: File) => {
+  const upload = async (slot: SingSlot, f: File, recordedOffset?: number) => {
     setBusySlot(slot);
-    await act(() => singApi.upload(sid, slot, f));
+    await act(() => singApi.upload(sid, slot, f, recordedOffset));
     setBusySlot(null);
   };
 
@@ -116,9 +117,15 @@ export function SingingEditor({ sid, go }: { sid: string; go: (h: string) => voi
         <h3>Recordings</h3>
         {SLOTS.map(({ slot, label, help }) => (
           <SlotRow key={slot} s={s} slot={slot} label={label} help={help} busy={busySlot === slot || !!running}
-            onFile={(f) => upload(slot, f)} onRemove={() => act(() => singApi.removeInput(sid, slot))}
+            onFile={(f) => upload(slot, f)}
+            onRecorded={async (f, off) => {
+              setBusySlot(slot);
+              try { setS(await singApi.upload(sid, slot, f, off)); } finally { setBusySlot(null); }
+            }}
+            onRemove={() => act(() => singApi.removeInput(sid, slot))}
             onBeat={(bid, vid) => { setBusySlot("inst"); act(() => singApi.fromBeat(sid, bid, vid)).finally(() => setBusySlot(null)); }}
-            onBpm={(bpm) => act(() => singApi.patch(sid, { bpm }))} />
+            onBpm={(bpm) => act(() => singApi.patch(sid, { bpm }))}
+            onTrim={(len) => { setBusySlot("inst"); return act(() => singApi.trim(sid, len)).finally(() => setBusySlot(null)); }} />
         ))}
       </section>
 
@@ -143,13 +150,16 @@ export function SingingEditor({ sid, go }: { sid: string; go: (h: string) => voi
   );
 }
 
-function SlotRow({ s, slot, label, help, busy, onFile, onRemove, onBeat, onBpm }: {
+function SlotRow({ s, slot, label, help, busy, onFile, onRecorded, onRemove, onBeat, onBpm, onTrim }: {
   s: SingSession; slot: SingSlot; label: string; help: string; busy: boolean;
-  onFile: (f: File) => void; onRemove: () => void; onBeat: (bid: string, vid: string) => void; onBpm: (b: number | null) => void;
+  onFile: (f: File) => void; onRecorded: (f: File, offset: number) => Promise<void>; onRemove: () => void; onBeat: (bid: string, vid: string) => void; onBpm: (b: number | null) => void;
+  onTrim: (len: number | null) => Promise<unknown>;
 }) {
+  const [trimOpen, setTrimOpen] = useState(false);
   const inp = s.inputs[slot];
   const file = useRef<HTMLInputElement>(null);
   const [picker, setPicker] = useState(false);
+  const [rec, setRec] = useState(false);
   const [peaks, setPeaks] = useState<[number, number][] | null>(null);
   const player = usePlayer();
   useEffect(() => {
@@ -164,7 +174,7 @@ function SlotRow({ s, slot, label, help, busy, onFile, onRemove, onBeat, onBpm }
       <div className="sing-slot-head">
         <div className="grow">
           <b>{label}</b>{optional && <span className="muted small"> · optional</span>}
-          <div className="muted small">{inp ? `${inp.name} · ${fmtTime(inp.duration)}${inp.from_video ? " · from a video" : ""}` : help}</div>
+          <div className="muted small">{inp ? `${inp.name} · ${fmtTime(inp.duration)}${inp.trim ? ` · trimmed from ${fmtTime(inp.trim.full)}` : ""}${inp.from_video ? " · from a video" : ""}` : slot === "inst" ? help : `${help} Upload a file or record it here.`}</div>
           {inp && inp.clipped > 100 && <div className="warn-text small">This recording clips (too loud when recorded) in places; that can't be fully fixed.</div>}
         </div>
         <input ref={file} type="file" accept="audio/*,video/*" hidden onChange={(e) => {
@@ -180,6 +190,16 @@ function SlotRow({ s, slot, label, help, busy, onFile, onRemove, onBeat, onBpm }
           {busy ? "Working…" : inp ? "Replace" : "Upload"}
         </button>
         {slot === "inst" && <button className="btn small ghost" disabled={busy} onClick={() => setPicker(!picker)}>From Beat Maker</button>}
+        {slot === "inst" && inp && (
+          <button className="btn small ghost" disabled={busy} aria-expanded={trimOpen} onClick={() => setTrimOpen(!trimOpen)}>
+            ✂ Trim
+          </button>
+        )}
+        {slot !== "inst" && (
+          <button className="btn small ghost" disabled={busy || !s.inputs.inst || rec}
+            title={s.inputs.inst ? "Sing along to the instrumental and record here" : "Add the instrumental first"}
+            onClick={() => setRec(true)}><span className="rec-dot small" /> Record</button>
+        )}
         {inp && <button className="icon-btn danger" disabled={busy} aria-label={`Remove ${label}`} onClick={onRemove}>✕</button>}
       </div>
       {inp && (
@@ -189,7 +209,66 @@ function SlotRow({ s, slot, label, help, busy, onFile, onRemove, onBeat, onBpm }
       {slot === "inst" && inp && s.instrumental && (
         <TempoRow tempo={inp.bpm ?? s.instrumental.tempo} keyLabel={s.instrumental.key} set={!!inp.bpm} onBpm={onBpm} />
       )}
+      {rec && s.inputs.inst && (
+        <Recorder label={label} instUrl={singApi.inputUrl(s.id, "inst", "mp3", s.inputs.inst.token)}
+          instDuration={s.inputs.inst.duration}
+          othersUrl={s.result && !s.stale && slot !== "lead" ? singApi.outUrl(s.id, "vocals.mp3", s.result.made) : undefined}
+          othersLabel="the vocals from the last mix"
+          onUse={onRecorded} onClose={() => setRec(false)} />
+      )}
+      {slot === "inst" && inp && trimOpen && <TrimPanel s={s} busy={busy} onTrim={onTrim} />}
       {picker && <BeatPicker onPick={(bid, vid) => { setPicker(false); onBeat(bid, vid); }} />}
+    </div>
+  );
+}
+
+const KIND_TEXT: Record<string, string> = { full: "whole beat", edit: "a section taken out", fade: "early ending", asis: "as it is" };
+
+/** Trim the instrumental to 2:40-7:00 before the vocals go on: cut on the bar line, ends ringing out. */
+function TrimPanel({ s, busy, onTrim }: { s: SingSession; busy: boolean; onTrim: (len: number | null) => Promise<unknown> }) {
+  const inst = s.inputs.inst!;
+  const [opts, setOpts] = useState<SingTrimOptions | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [pick, setPick] = useState<number | null>(null);
+  const hasVocals = (["lead", "bv1", "bv2", "bv3"] as SingSlot[]).some((k) => s.inputs[k]);
+  useEffect(() => {
+    setOpts(null); setErr(null);
+    singApi.trimOptions(s.id).then((o) => {
+      setOpts(o);
+      const cur = o.current?.length;
+      // default: the best cut that actually shortens it (the whole beat is in the list too)
+      const real = o.options.filter((x) => x.kind !== "full");
+      const pool = real.length ? real : o.options;
+      setPick(cur ?? (pool.length ? pool.reduce((a, b) => (b.score > a.score ? b : a)).length : null));
+    }).catch((e) => setErr(e.message));
+  }, [s.id, inst.trim?.length, inst.trim ? inst.trim.full : inst.token]);
+  const chosen = opts?.options.find((o) => o.length === pick);
+  return (
+    <div className="trim-panel stack">
+      <div className="small">
+        <b>Trim the beat</b> <span className="muted">· before the vocals go on. The cut lands on a bar line and the
+          ending winds down and rings out, the same as the album planner does.</span>
+      </div>
+      {hasVocals ? (
+        <div className="warn-text small">The vocals are placed on the beat as it is now. Remove the vocals to trim it,
+          then add them again.</div>
+      ) : err ? <div className="warn-text small">{err}</div>
+        : !opts ? <div className="muted small">Listening for the bars…</div>
+        : !opts.options.length ? (
+          <div className="muted small">This beat ({fmtTime(opts.full)}) is too short to trim to 2:40 or more{inst.trim ? "" : "; it stays as it is"}.</div>
+        ) : (
+          <div className="row wrap small">
+            <select className="input" aria-label="Trim to" value={pick ?? ""} onChange={(e) => setPick(Number(e.target.value))}>
+              {opts.options.map((o) => (
+                <option key={o.length} value={o.length}>{fmtTime(o.length)} · {KIND_TEXT[o.kind] ?? o.kind}</option>
+              ))}
+            </select>
+            <button className="btn small primary" disabled={busy || pick == null || pick === inst.trim?.length}
+              onClick={() => pick != null && onTrim(pick)}>{busy ? "Trimming…" : inst.trim ? "Trim to this instead" : "Trim"}</button>
+            {inst.trim && <button className="btn small ghost" disabled={busy} onClick={() => onTrim(null)}>Use the full beat ({fmtTime(inst.trim.full)})</button>}
+          </div>
+        )}
+      {chosen && !hasVocals && <div className="muted small">{chosen.why}</div>}
     </div>
   );
 }

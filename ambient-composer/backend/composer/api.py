@@ -692,6 +692,20 @@ def albums_sources():
     return out
 
 
+@app.get("/api/albums/song-sources")
+def albums_song_sources():
+    """Finished Singing Studio songs that can go on an album."""
+    out = []
+    for x in singing.list_sessions():
+        if not x.get("done"):
+            continue
+        d = singing.load(x["id"])
+        r = d["result"]
+        out.append({"sid": d["id"], "name": d["name"], "duration": r.get("duration"), "made": r.get("made"),
+                    "bpm": r.get("tempo"), "key": (r.get("key") or {}).get("label"), "stale": bool(d.get("stale"))})
+    return out
+
+
 @app.get("/api/albums/{aid}")
 def albums_get(aid: str):
     return _album(aid)
@@ -825,14 +839,18 @@ def singing_delete(sid: str):
 
 
 @app.post("/api/singing/{sid}/inputs/{slot}")
-def singing_upload(sid: str, slot: str, file: UploadFile = File(...)):
+def singing_upload(sid: str, slot: str, file: UploadFile = File(...), recorded_offset: str = Form("")):
     _sing(sid)
     if slot not in singing.SLOTS:
         raise HTTPException(404, "Unknown slot")
     store.ROOT.mkdir(parents=True, exist_ok=True)
     tmp = _save_upload(file)
     try:
-        singing.set_input(sid, slot, file.filename or slot, tmp)
+        try:
+            rec = float(recorded_offset) if recorded_offset.strip() else None
+        except ValueError:
+            raise HTTPException(400, "recorded_offset must be a number")
+        singing.set_input(sid, slot, file.filename or slot, tmp, rec)
     finally:
         tmp.unlink(missing_ok=True)
     return _sing(sid)
@@ -864,6 +882,25 @@ def singing_input_file(sid: str, slot: str, ext: str):
         raise HTTPException(404, "Not there")
     return FileResponse(f, media_type="audio/mpeg" if ext == "mp3" else "application/json",
                         headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/singing/{sid}/trim")
+def singing_trim_options(sid: str):
+    _sing(sid)
+    return singing.trim_options(sid)
+
+
+@app.post("/api/singing/{sid}/trim")
+def singing_trim(sid: str, body: dict = Body(default={})):
+    """{"length": seconds} trims the instrumental; {"length": null} puts the full beat back."""
+    _sing(sid)
+    ln = body.get("length")
+    try:
+        ln = int(ln) if ln is not None else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "length must be a number of seconds or null")
+    singing.set_trim(sid, ln)
+    return _sing(sid)
 
 
 @app.post("/api/singing/{sid}/make")

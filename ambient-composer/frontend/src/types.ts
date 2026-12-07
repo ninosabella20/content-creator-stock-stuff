@@ -457,7 +457,7 @@ export interface VocalsList {
 }
 
 export interface AlbumOption {
-  kind: "full" | "edit" | "fade";
+  kind: "full" | "edit" | "fade" | "asis";
   length: number;
   score: number;
   why: string;
@@ -465,12 +465,35 @@ export interface AlbumOption {
 
 export interface AlbumTrack {
   id: string;
-  bid: string;
-  vid: string;
+  bid?: string;
+  vid?: string;
+  sid?: string;
   title: string;
   source: string;
   source_len: number | null;
   missing?: boolean;
+  trim?: boolean;
+  vocals?: boolean;
+  outdated?: boolean;
+}
+
+export interface AlbumSongSource {
+  sid: string;
+  name: string;
+  duration: number;
+  made: number;
+  bpm: number | null;
+  key: string | null;
+  stale: boolean;
+}
+
+export interface SingTrimOptions {
+  full: number;
+  options: AlbumOption[];
+  current: SingInput["trim"] | null;
+  locked: boolean;
+  tempo: number;
+  abrupt_end: boolean;
 }
 
 export interface AlbumDetails {
@@ -538,6 +561,8 @@ export interface SingInput {
   bid?: string;
   vid?: string;
   bpm?: number | null;
+  recorded?: { offset: number };
+  trim?: { length: number; kind: string; why: string; full: number };
 }
 export interface SingSettings {
   style: "natural" | "medium" | "hard";

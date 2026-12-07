@@ -125,23 +125,49 @@ def _source(bid: str, vid: str) -> tuple[dict, dict, Path]:
     return b, v, beats.version_file(bid, vid, "beat.flac")
 
 
+def _song_source(sid: str) -> tuple[dict, Path]:
+    """A finished Singing Studio song (the mixed song, vocals and beat)."""
+    from . import singing
+    s = singing.load(sid)
+    if not s.get("result"):
+        raise KeyError(sid)
+    return s, singing.out_file(sid, "mix.flac")
+
+
+def _key(t: dict) -> tuple:
+    return ("song", t["sid"]) if t.get("sid") else (t["bid"], t["vid"])
+
+
+def track_file(t: dict) -> Path:
+    return _song_source(t["sid"])[1] if t.get("sid") else beats.version_file(t["bid"], t["vid"], "beat.flac")
+
+
 def add_tracks(aid: str, items: list[dict]) -> dict:
+    """Beat versions ({bid, vid}) or Singing Studio songs ({sid}). Beats are trimmed by the app unless
+    you say otherwise; songs with vocals are kept as they are (cutting would chop the lyrics)."""
     new = []
     for it in items:
+        if it.get("sid"):
+            s, f = _song_source(str(it["sid"]))
+            new.append({"id": uuid.uuid4().hex[:8], "sid": s["id"], "title": s["name"],
+                        "source": f"Singing Studio: {s['name']}", "source_len": s["result"]["duration"],
+                        "bpm": s["result"].get("tempo"), "key": s["result"]["key"].get("label"),
+                        "vocals": True, "trim": False, "made": s["result"]["made"]})
+            continue
         b, v, f = _source(str(it.get("bid")), str(it.get("vid")))
         if not f.exists():
             raise UserError(f"{b['name']} v{v['number']} has no audio file.")
         new.append({"id": uuid.uuid4().hex[:8], "bid": b["id"], "vid": v["id"],
                     "title": f"{b['name']}" if not v.get("number") or v["number"] == 1 else f"{b['name']} {v['number']}",
                     "source": f"{b['name']} v{v['number']}", "source_len": v.get("duration"),
-                    "bpm": v.get("bpm"), "key": v.get("key")})
+                    "bpm": v.get("bpm"), "key": v.get("key"), "trim": True})
 
     def upd(d):
-        have = {(t["bid"], t["vid"]) for t in d["tracks"]}
+        have = {_key(t) for t in d["tracks"]}
         add = []
         for t in new:
-            if (t["bid"], t["vid"]) not in have:
-                have.add((t["bid"], t["vid"]))
+            if _key(t) not in have:
+                have.add(_key(t))
                 add.append(t)
         if len(d["tracks"]) + len(add) > MAX_TRACKS:
             raise UserError(f"An album can hold up to {MAX_TRACKS} tracks here.")
@@ -178,6 +204,11 @@ def edit(aid: str, body: dict) -> dict:
             d["tracks"] = [t for t in d["tracks"] if t["id"] != body["remove"]]
             if d["favorite"] == body["remove"]:
                 d["favorite"] = None
+            _invalidate(d)
+        if "trim" in body:  # {track_id: bool}: let the app trim it, or keep it as it is
+            for t in d["tracks"]:
+                if t["id"] in body["trim"]:
+                    t["trim"] = bool(body["trim"][t["id"]])
             _invalidate(d)
         if "keep_order" in body:
             d["keep_order"] = bool(body["keep_order"])
@@ -220,6 +251,27 @@ def analyse(bid: str, vid: str) -> dict:
     a = analyse_audio(x, float(hint) if hint else None)
     store.save_json(cache, a)
     return a
+
+
+def analyse_track(t: dict) -> dict:
+    """analyse() for any album track: beat version or Singing Studio song."""
+    if not t.get("sid"):
+        return analyse(t["bid"], t["vid"])
+    from . import singing
+    s, f = _song_source(t["sid"])
+    cache = singing.sess_dir(t["sid"]) / "out" / "album_analysis.json"
+    a = store.read_json(cache, None)
+    if a and a.get("v") == ANALYSIS_VERSION and a.get("made") == s["result"]["made"]:
+        return a
+    a = analyse_audio(audio_io.decode(f), s["result"].get("tempo"))
+    a["made"] = s["result"]["made"]
+    store.save_json(cache, a)
+    return a
+
+
+def asis_option(a: dict) -> dict:
+    return {"kind": "asis", "length": int(round(a["end"] - a["start"] + TAIL)), "score": 1.0,
+            "why": "kept as it is"}
 
 
 def _cos(a: np.ndarray, b: np.ndarray) -> float:
@@ -391,30 +443,42 @@ def rule_problems(d: dict) -> list[str]:
     plan = d.get("plan") or {}
     lens = {t["id"]: plan["tracks"][t["id"]]["choice"]["length"] for t in d["tracks"]
             if t["id"] in plan.get("tracks", {}) and plan["tracks"][t["id"]].get("choice")}
-    return _check(lens, d.get("favorite"))
+    return _check(lens, d.get("favorite"), {t["id"] for t in d["tracks"] if not t.get("trim", True)})
 
 
-def _check(lens: dict[str, int], fav: str | None) -> list[str]:
+def _gaps_ok(lens: dict[str, int], fixed=frozenset()) -> bool:
+    """Every length different (3 s apart), except between two tracks kept as they are."""
+    items = sorted(lens.items(), key=lambda kv: kv[1])
+    return all(b[1] - a[1] >= MIN_GAP or (a[0] in fixed and b[0] in fixed) for a, b in zip(items, items[1:]))
+
+
+def _check(lens: dict[str, int], fav: str | None, fixed=frozenset()) -> list[str]:
+    """The length rules. Tracks kept as they are (``fixed``) are your call: only the trimmed ones
+    have to fit 2:40-7:00 and the one-at-7:00 rule, and the favourite is compared with them."""
     out = []
-    vals = sorted(lens.values())
+    cut = {t: v for t, v in lens.items() if t not in fixed}
+    vals = sorted(cut.values())
     if any(v > MAX_LEN for v in vals):
         out.append("A track is longer than 7:00.")
     if any(v < MIN_LEN for v in vals):
         out.append("A track is shorter than 2:40.")
     if sum(v >= LONG_LEN for v in vals) > 1:
         out.append("More than one track is 6:55 or longer (only one may be about 7 minutes).")
-    if any(b - a < MIN_GAP for a, b in zip(vals, vals[1:])):
+    if not _gaps_ok(lens, fixed):
         out.append(f"Two tracks are within {MIN_GAP} seconds of each other; every length should be different.")
-    if fav in lens:
+    if fav in cut:
         k = max(1, min(3, math.ceil(len(vals) / 3)))
-        if lens[fav] < sorted(vals, reverse=True)[k - 1]:
+        if cut[fav] < sorted(vals, reverse=True)[k - 1]:
             out.append("Your favourite isn't one of the longest tracks.")
     return out
 
 
-def choose_lengths(opts: dict[str, list[dict]], fav: str | None, seed: int = 0) -> dict[str, dict]:
-    """Pick one option per track: rules first, then quality of the cuts, spread and the favourite's place."""
+def choose_lengths(opts: dict[str, list[dict]], fav: str | None, seed: int = 0, fixed=frozenset()) -> dict[str, dict]:
+    """Pick one option per track: rules first, then quality of the cuts, spread and the favourite's place.
+    ``fixed``: tracks kept as they are (one option each), outside the length rules."""
     rng = random.Random(seed)
+    if fav in fixed:
+        fav = None
     ids = list(opts)
     n = len(ids)
 
@@ -423,7 +487,7 @@ def choose_lengths(opts: dict[str, list[dict]], fav: str | None, seed: int = 0) 
 
     def total(sel):
         lens = {t: o["length"] for t, o in sel.items()}
-        if _check(lens, fav):
+        if _check(lens, fav, fixed):
             return -1e9
         q = sum(o["score"] + taste[(t, o["length"])] for t, o in sel.items()) / n
         vals = sorted(lens.values())
@@ -439,8 +503,7 @@ def choose_lengths(opts: dict[str, list[dict]], fav: str | None, seed: int = 0) 
         good = []
         for o in opts[t]:
             lens = dict(others, **{t: o["length"]})
-            vals = sorted(lens.values())
-            if any(b - a < MIN_GAP for a, b in zip(vals, vals[1:])) or sum(v >= LONG_LEN for v in vals) > 1:
+            if not _gaps_ok(lens, fixed) or sum(v >= LONG_LEN for u, v in lens.items() if u not in fixed) > 1:
                 continue
             good.append(o)
         return good
@@ -560,7 +623,7 @@ def order_tracks(ids: list[str], an: dict[str, dict], fav: str | None) -> list[s
 
 
 def _flow_notes(d: dict, order: list[str]) -> list[dict]:
-    an = {t["id"]: analyse(t["bid"], t["vid"]) for t in d["tracks"]}
+    an = {t["id"]: analyse_track(t) for t in d["tracks"]}
     out = []
     for a, b in zip(order, order[1:]):
         s, text = transition(an[a], an[b])
@@ -583,13 +646,14 @@ def _plan_job(progress, aid: str, seed: int) -> dict:
     an, opts = {}, {}
     for i, t in enumerate(d["tracks"]):
         progress(0.05 + 0.8 * i / len(d["tracks"]), f"Listening to “{t['title']}” (bars, key, tempo, level)")
-        an[t["id"]] = analyse(t["bid"], t["vid"])
-        opts[t["id"]] = options(an[t["id"]])
+        an[t["id"]] = analyse_track(t)
+        opts[t["id"]] = options(an[t["id"]]) if t.get("trim", True) else [asis_option(an[t["id"]])]
         if not opts[t["id"]]:
-            raise jobs.JobError(f"“{t['title']}” is too short for an album track (under 2:40).")
+            raise jobs.JobError(f"“{t['title']}” is too short to trim to 2:40 or more. Set it to “Keep as is”, "
+                                "or take it off the album.")
     progress(0.88, "Choosing lengths")
     fav = d.get("favorite")
-    sel = choose_lengths(opts, fav, seed)
+    sel = choose_lengths(opts, fav, seed, fixed={t["id"] for t in d["tracks"] if not t.get("trim", True)})
     progress(0.94, "Ordering for flow")
     ids = [t["id"] for t in d["tracks"]]
     order = ids if d.get("keep_order") else order_tracks(ids, an, fav)
@@ -600,6 +664,9 @@ def _plan_job(progress, aid: str, seed: int) -> dict:
                                      "tempo": round(an[t]["tempo"]), "key": an[t]["key"]["label"],
                                      "lufs": an[t]["lufs"]} for t in ids}}
         dd["tracks"].sort(key=lambda t: order.index(t["id"]))
+        for t in dd["tracks"]:  # songs remade in the Singing Studio: the plan now uses the new mix
+            if t.get("sid") and an.get(t["id"], {}).get("made"):
+                t["made"] = an[t["id"]]["made"]
         dd["plan"]["flow"] = _flow_notes(dd, order)
         dd["plan"]["problems"] = rule_problems(dd)
         dd["rendered"] = None
@@ -674,7 +741,7 @@ def _bar_positions(a: dict, o: dict) -> np.ndarray:
 
 def ending_point(a: dict, o: dict, total: float) -> float | None:
     """Where the music stops and rings out (seconds into the track), or None to keep the song's own ending."""
-    if o["kind"] != "fade" and not a.get("abrupt_end"):
+    if o["kind"] == "asis" or (o["kind"] != "fade" and not a.get("abrupt_end")):
         return None
     bars = _bar_positions(a, o)
     ok = bars[(bars <= total - RING_MIN) & (bars > 8)]
@@ -728,9 +795,9 @@ def _render_job(progress, aid: str) -> dict:
     det = d["details"]
     for i, t in enumerate(d["tracks"]):
         progress(0.03 + 0.9 * i / len(d["tracks"]), f"Making track {i + 1}: “{t['title']}”")
-        a = analyse(t["bid"], t["vid"])
+        a = analyse_track(t)
         o = d["plan"]["tracks"][t["id"]]["choice"]
-        y = render_track(audio_io.decode(beats.version_file(t["bid"], t["vid"], "beat.flac")), a, o)
+        y = render_track(audio_io.decode(track_file(t)), a, o)
         num = f"{i + 1:02d}"
         meta = {"title": t["title"], "artist": det["artist"], "album_artist": det["artist"], "album": det["title"],
                 "track": f"{i + 1}/{len(d['tracks'])}", "date": str(det.get("year") or ""), "genre": det["genre"]}
@@ -787,7 +854,11 @@ def view(aid: str) -> dict:
         d["job"] = jobs.public(max(mine, key=lambda x: x["created"]))
     for t in d["tracks"]:
         try:
-            b, v, _ = _source(t["bid"], t["vid"])
+            if t.get("sid"):
+                s, _ = _song_source(t["sid"])
+                t["outdated"] = s["result"]["made"] != t.get("made")
+            else:
+                _source(t["bid"], t["vid"])
             t["missing"] = False
         except KeyError:
             t["missing"] = True
@@ -802,6 +873,10 @@ def view(aid: str) -> dict:
 
 def default_ai_note(d: dict) -> str:
     who = d["details"]["artist"] or "the artist"
+    if any(t.get("vocals") for t in d["tracks"]):
+        return (f"Instrumentals generated with ACE-Step 1.5 (open-source AI music model), then selected, edited, "
+                f"arranged and sequenced by {who}. Vocals written and sung by {who} (real recordings, pitch-corrected "
+                f"and mixed in software). No AI voices, no samples of other recordings.")
     return (f"Instrumentals generated with ACE-Step 1.5 (open-source AI music model), then selected, edited, "
             f"arranged and sequenced by {who}. No vocals, no samples of other recordings.")
 
@@ -872,7 +947,8 @@ def release_info(d: dict) -> str:
         f = files.get(t["id"], {})
         lines += [f"{i + 1:02d}. {t['title']}  ({_mmss(f.get('length', 0))})",
                   f"    File: {i + 1:02d} - {_safe(t['title'])}.flac",
-                  "    Instrumental: yes · Explicit: no · ISRC: leave empty (RouteNote assigns one)",
+                  f"    Instrumental: {'no (vocals)' if t.get('vocals') else 'yes'} · Explicit: no · "
+                  "ISRC: leave empty (RouteNote assigns one)",
                   f"    Composer / producer: {det['real_name'] or det['artist']}"]
     return "\n".join(lines) + "\n"
 

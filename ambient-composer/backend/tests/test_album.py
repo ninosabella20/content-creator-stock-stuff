@@ -75,6 +75,24 @@ def test_rule_check_catches(lens, fav, problem):
     assert any(problem in p for p in album._check(lens, fav))
 
 
+def test_kept_as_is_tracks_are_outside_the_length_rules(analysed):
+    # songs kept as they are may be any length; only the trimmed ones follow 2:40-7:00 and one-at-7:00
+    assert album._check({"a": 130, "b": 450, "c": 300}, None, {"a", "b"}) == []
+    assert album._check({"a": 450, "b": 418, "c": 417}, None, {"a"})  # two trimmed ones at 7:00
+    assert album._check({"a": 300, "b": 300}, None, {"a", "b"}) == []  # both yours: your call
+    assert album._check({"a": 300, "b": 301}, None, {"a"})  # a trimmed one still has to differ
+    opts = {t: album.options(a) for t, (_, _, a) in analysed.items()}
+    opts["song"] = [album.asis_option({"start": 0.0, "end": 130.0})]
+    opts["long"] = [album.asis_option({"start": 0.0, "end": 455.0})]
+    fixed = {"song", "long"}
+    for seed in range(3):
+        sel = album.choose_lengths(opts, "t1", seed, fixed=fixed)
+        lens = {t: o["length"] for t, o in sel.items()}
+        assert sel["song"]["kind"] == "asis" and lens["song"] == 130 and lens["long"] == 455
+        assert album._check(lens, "t1", fixed) == [], lens
+        assert all(abs(lens[t] - lens[f]) >= 3 for t in lens for f in fixed if t != f)
+
+
 def test_order_puts_the_favourite_early_and_flows(analysed):
     an = {t: a for t, (_, _, a) in analysed.items()}
     order = album.order_tracks(list(an), an, "t3")

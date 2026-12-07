@@ -113,6 +113,17 @@ voice with formants and vibrato singing chord tones, every note a known amount o
   cut among ~100, −14 LUFS, peaks under −1 dB, tuned vocals typically under 12 cents off, all
   downloads; a manual nudge marks the song out of date and the next make uses it; removing a vocal.
 
+* Trim the beat (`test_trim_the_beat_before_the_vocals`): a 5-minute beat offers only cuts between
+  2:40 and its own length; the trimmed beat is within 1 s of the length picked and rings out to
+  silence; trimming again starts from the full beat; a vocal locks it (400 "before adding vocals");
+  *Use the full beat* restores it.
+* A finished song goes on an album as *Keep as is* and the plan keeps its real length (within 1.5 s).
+  Album rules with kept tracks (`test_kept_as_is_tracks_are_outside_the_length_rules`): a kept 2:10
+  and 7:35 pass, trimmed tracks still follow 2:40–7:00 and stay 3 s away from every kept one.
+* Browser: Trim panel on a 5:01 beat (16 cuts, 2:41–5:00), trimmed to 4:14 (16 bars out), locked
+  once a lead was added; song added to an album through "Songs with vocals", switch toggled both
+  ways, phone width 390 without sideways scrolling, no console errors.
+
 Defects found and fixed: the beat grid ran 26–29 ms late (onset-detector lag), so it's now fitted
 as one straight line and phased on the same 10 ms detector as the vocals; uploaded beats were read at
 2/3 or 4/5 of their tempo (busy hi-hats), so the tempo now also has to fit chord changes on bar lines

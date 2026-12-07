@@ -53,7 +53,15 @@ patterns with known answers, less certain on dense real mixes – the page shows
 
 Sing over a beat and get the finished song. Upload the **instrumental** (or pick a Beat Maker
 version), your **lead vocal**, and up to **three background vocals** (harmonies, doubles, ad-libs);
-audio or video, any format. *Make the song* then, for each vocal:
+audio or video, any format.
+
+**Trim the beat first** (optional, ✂ *Trim* on the instrumental): pick a length from 2:40 to 7:00
+from a menu of the beat's best cuts: whole phrases taken out between bar lines that sound alike, or
+an early ending that winds down and rings out (the same cuts the album planner uses). Do it before
+adding vocals, since the vocals are placed on the beat as it is; once a vocal is in, remove it to
+trim again. *Use the full beat* undoes it.
+
+*Make the song* then, for each vocal:
 
 * **Places it.** If the beat can be heard in the recording (sung with it playing out loud, or a bounce
   with the beat in it), the recording is lined up on that to the sample, then the beat is taken out
@@ -82,7 +90,7 @@ tempo is read at half or double speed, fix it with ×2 / ÷2. Runs on your Mac, 
 
 ## Distribution
 
-Put Beat Maker versions together as a release (single, EP or album) that is ready to upload to
+Put Beat Maker versions and Singing Studio songs together as a release (single, EP or album) that is ready to upload to
 RouteNote's free plan, which sends it to Spotify, Apple Music and the other stores.
 
 * **Lengths.** Each song is shortened by taking whole phrases out of its middle between two bar
@@ -91,6 +99,10 @@ RouteNote's free plan, which sends it to Spotify, Apple Music and the other stor
   between 2:40 and 7:00, at most one at 6:55 or longer, and the ★ favourite among the longest (a song
   can't get longer than it is, so 3-minute songs stay between 2:40 and their own length). *Re-plan*
   gives a new set; each track's length can also be picked from a menu of its best cuts.
+* **Trim or keep.** Each track has a switch: *App trims it* (the rules above) or *Keep as is* (its own
+  length, outside the length rules; only "no two lengths the same" still applies to it). Finished
+  Singing Studio songs can go on a release too; they start as *Keep as is*, since cutting would
+  chop the lyrics. Trim the beat in the Singing Studio before singing instead.
 * **Endings.** A track that ends early, or a song whose own ending stops abruptly, gets a real ending
   instead of a cut-off: over the last 2 bars the music eases down about 6 dB and darkens (a closing
   low-pass), stops on a downbeat, and that last hit rings out in a reverb tail that reaches silence

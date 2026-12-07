@@ -145,6 +145,9 @@ def _store_input(sid: str, slot: str, x: np.ndarray, meta: dict) -> dict:
         raise UserError(f"{meta['name']}: shorter than 2 seconds.")
     if float(np.abs(x).max()) < 1e-4:
         raise UserError(f"{meta['name']}: the recording is silent.")
+    if slot == "inst" and "trim" not in meta:  # a new instrumental: forget the untrimmed one
+        _input_path(sid, "inst_full", "npy").unlink(missing_ok=True)
+        _input_path(sid, "inst_full", "trim.json").unlink(missing_ok=True)
     np.save(_input_path(sid, slot, "npy"), x.astype(np.float32))
     audio_io.encode_mp3(x, _input_path(sid, slot, "mp3"), "160k")
     store.save_json(_input_path(sid, slot, "json"), audio_io.peaks(x, 1000))
@@ -153,6 +156,8 @@ def _store_input(sid: str, slot: str, x: np.ndarray, meta: dict) -> dict:
 
     def upd(d):
         d["inputs"][slot] = meta
+        if slot == "inst" and "trim" not in meta:
+            d.pop("inst_full", None)
         _mark_stale(d, VOCALS if slot == "inst" else (slot,))
         if slot == "inst":
             d["nudge"] = {}
@@ -161,8 +166,12 @@ def _store_input(sid: str, slot: str, x: np.ndarray, meta: dict) -> dict:
     return update(sid, upd)
 
 
-def set_input(sid: str, slot: str, filename: str, tmp: Path) -> dict:
+def set_input(sid: str, slot: str, filename: str, tmp: Path, recorded_offset: float | None = None) -> dict:
+    """An uploaded file, or a take recorded in the page (``recorded_offset``: where the take's first
+    sample falls in the instrumental, in seconds, from the browser's recording clock)."""
     load(sid)
+    if recorded_offset is not None and slot == "inst":
+        raise UserError("Only vocals can be recorded here.")
     if tmp.stat().st_size > MAX_UPLOAD_MB * 1024 * 1024:
         raise UserError(f"{filename}: larger than {MAX_UPLOAD_MB} MB.")
     try:
@@ -170,8 +179,12 @@ def set_input(sid: str, slot: str, filename: str, tmp: Path) -> dict:
         x = audio_io.decode(tmp)
     except audio_io.AudioError as e:
         raise UserError(f"{filename}: {e}") from e
-    return _store_input(sid, slot, x, {"name": Path(filename).stem[:120] or SLOT_NAMES[slot], "filename": filename,
-                                       "from_video": bool(info.get("has_video"))})
+    meta = {"name": Path(filename).stem[:120] or SLOT_NAMES[slot], "filename": filename,
+            "from_video": bool(info.get("has_video"))}
+    if recorded_offset is not None:
+        meta["recorded"] = {"offset": round(float(recorded_offset), 4)}
+        meta["name"] = "Recorded here · " + time.strftime("%H:%M")
+    return _store_input(sid, slot, x, meta)
 
 
 def set_instrumental_from_beat(sid: str, bid: str, vid: str) -> dict:
@@ -192,12 +205,84 @@ def remove_input(sid: str, slot: str) -> dict:
         raise UserError("Wait until the song is finished before changing recordings.")
     for ext in ("npy", "mp3", "json"):
         _input_path(sid, slot, ext).unlink(missing_ok=True)
+    if slot == "inst":
+        _input_path(sid, "inst_full", "npy").unlink(missing_ok=True)
+        _input_path(sid, "inst_full", "trim.json").unlink(missing_ok=True)
 
     def upd(d):
         d["inputs"].pop(slot, None)
+        if slot == "inst":
+            d.pop("inst_full", None)
         d["nudge"].pop(slot, None)
         _mark_stale(d, VOCALS if slot == "inst" else (slot,))
     return update(sid, upd)
+
+
+# ------------------------------------------------------------ trim the beat
+def _trim_analysis(sid: str, d: dict) -> tuple[np.ndarray, dict]:
+    """The untrimmed instrumental and its bar analysis (cached until a new instrumental comes in)."""
+    from . import album
+    full = _input_path(sid, "inst_full", "npy")
+    x = np.load(full) if full.exists() else _load_input(sid, "inst")
+    meta = d.get("inst_full") or d["inputs"]["inst"]
+    cache = _input_path(sid, "inst_full", "trim.json")
+    a = store.read_json(cache, None)
+    if not (a and a.get("v") == album.ANALYSIS_VERSION and a.get("token") == meta["token"]):
+        a = album.analyse_audio(x, meta.get("bpm") or d["settings"].get("bpm"))
+        a["token"] = meta["token"]
+        store.save_json(cache, a)
+    return x, a
+
+
+def _need_no_vocals(d: dict) -> None:
+    if "inst" not in d["inputs"]:
+        raise UserError("Add an instrumental first.")
+    if any(s in d["inputs"] for s in VOCALS):
+        raise UserError("Trim the beat before adding vocals: the vocals are placed on the beat as it is. "
+                        "Remove the vocals to trim it.")
+
+
+def trim_options(sid: str) -> dict:
+    """Lengths the beat can be trimmed to (2:40-7:00), cut on the bar line with a ring-out ending,
+    the same as the album planner does."""
+    from . import album
+    d = load(sid)
+    if "inst" not in d["inputs"]:
+        raise UserError("Add an instrumental first.")
+    x, a = _trim_analysis(sid, d)
+    opts = album.options(a)
+    cur = d["inputs"]["inst"].get("trim")
+    chosen = next((o for o in opts if cur and o["length"] == cur["length"]), None)
+    return {"full": round(len(x) / SR, 2), "options": album._option_menu(opts, chosen, n=16),
+            "current": cur, "locked": any(s in d["inputs"] for s in VOCALS),
+            "tempo": round(a["tempo"]), "abrupt_end": bool(a.get("abrupt_end"))}
+
+
+def set_trim(sid: str, length: int | None) -> dict:
+    """Trim the instrumental to one of trim_options' lengths, or (None) put the full beat back."""
+    from . import album
+    d = load(sid)
+    _need_no_vocals(d)
+    if _busy(sid):
+        raise UserError("Wait until the song is finished.")
+    full = _input_path(sid, "inst_full", "npy")
+    if length is None:
+        if not full.exists() or not d.get("inst_full"):
+            return d
+        return _store_input(sid, "inst", np.load(full), dict(d["inst_full"]))
+    x, a = _trim_analysis(sid, d)
+    o = next((o for o in album.options(a) if o["length"] == int(length)), None)
+    if o is None:
+        raise UserError("That length isn't one of the offered cuts.")
+    if not full.exists():
+        np.save(full, x.astype(np.float32))
+        update(sid, lambda dd: dd.__setitem__("inst_full", dict(dd["inputs"]["inst"])))
+    y = album.render_track(x, a, o)
+    base = load(sid)["inst_full"]
+    meta = {k: v for k, v in base.items() if k not in ("duration", "token", "added", "clipped", "trim")}
+    meta["trim"] = {"length": o["length"], "kind": o["kind"], "why": o.get("why", ""),
+                    "full": round(len(x) / SR, 2)}
+    return _store_input(sid, "inst", y, meta)
 
 
 def edit(sid: str, body: dict) -> dict:
@@ -407,8 +492,12 @@ def _z(a: np.ndarray, valid: np.ndarray) -> np.ndarray:
 
 
 def place_vocal(vp: dict, onset_v: np.ndarray, ia: dict, chroma: np.ndarray, onset_i: np.ndarray,
-                lead_onset: np.ndarray | None = None, assume_start: bool = False) -> dict:
-    """Where the recording fits: its melody against the chords, its rhythm against the beat (and the lead)."""
+                lead_onset: np.ndarray | None = None, assume_start: bool = False,
+                known: float | None = None) -> dict:
+    """Where the recording fits: its melody against the chords, its rhythm against the beat (and the lead).
+
+    ``known``: a take recorded in the page, whose place is known from the recording clock apart from
+    the sound card's delay; only the 120 ms around it are searched."""
     f0, rms = vp["f0"], vp["rms"]
     nv = min(len(f0), len(onset_v))
     ni = min(chroma.shape[1], len(onset_i))
@@ -434,6 +523,11 @@ def place_vocal(vp: dict, onset_v: np.ndarray, ia: dict, chroma: np.ndarray, ons
         S = S + 0.8 * _z(L, valid)
     if assume_start:
         S = S + 3.0 * np.exp(-0.5 * (lags / (0.25 * FPS)) ** 2)
+    if known is not None:
+        k0 = known * FPS
+        near = np.abs(lags - k0) <= 0.12 * FPS
+        valid = near if near.any() else valid
+        S = S + 2.5 * np.exp(-0.5 * ((lags - k0) / (0.04 * FPS)) ** 2)
     S = np.where(valid, S, -np.inf)
     best = int(np.argmax(S))
     # other spots that fit (nearly) as well: at least a bar away
@@ -447,6 +541,12 @@ def place_vocal(vp: dict, onset_v: np.ndarray, ia: dict, chroma: np.ndarray, ons
             alts.append(int(k))
         if len(alts) >= 4:
             break
+    if known is not None:
+        fine = int(round((lags[best] / FPS - known) * 1000))
+        return {"offset": round(lags[best] / FPS, 3), "score": round(float(S[best]), 2), "sure": True,
+                "alternatives": [],
+                "how": "recorded here, placed from the recording clock"
+                       + (f" (sound-card delay corrected by {abs(fine)} ms)" if abs(fine) >= 5 else "")}
     others = S[np.abs(lags - lags[best]) >= bar]
     margin = float(S[best] - (others.max() if len(others) and np.isfinite(others.max()) else S[best] - 9))
     return {"offset": round(lags[best] / FPS, 3), "score": round(float(S[best]), 2),
@@ -558,9 +658,11 @@ def _make_job(progress, sid: str) -> dict:
         if "offset" not in pl:
             sub(0.6, f"{name}: finding where it goes in the song")
             ratio = len(mono) / n_out
+            rec = inp.get("recorded")
             pl.update(place_vocal(vp, onset_v, ia, chroma, onset_i,
                                   lead_onset=lead_onset_placed if slot != "lead" else None,
-                                  assume_start=abs(ratio - 1) < 0.15))
+                                  assume_start=not rec and abs(ratio - 1) < 0.15,
+                                  known=rec["offset"] if rec else None))
         d = update(sid, lambda dd, pl=pl, slot=slot: dd["placement"].__setitem__(slot, pl))
         offset = pl["offset"] + d["nudge"].get(slot, 0.0)
 

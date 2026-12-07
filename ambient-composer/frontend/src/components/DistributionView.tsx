@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { albumApi, urls } from "../api";
+import { albumApi, singApi, urls } from "../api";
 import { usePlayer } from "../player";
-import type { Album, AlbumDetails, AlbumListItem, AlbumSource } from "../types";
+import type { Album, AlbumDetails, AlbumListItem, AlbumSongSource, AlbumSource } from "../types";
 import { fmtTime } from "../util";
 import { JobBar } from "./JobBar";
 
 const GENRES = ["Hip-Hop/Rap", "R&B/Soul", "Electronic", "Dance", "Pop", "Instrumental", "Lo-Fi", "Jazz", "Soundtrack",
   "Ambient", "Rock", "Alternative", "Latin", "Reggae", "World"];
-const KIND_ICON: Record<string, string> = { full: "whole song", edit: "cut", fade: "early ending, rings out" };
+const KIND_ICON: Record<string, string> = { full: "whole song", edit: "cut", fade: "early ending, rings out", asis: "kept as it is" };
 
 /** #/albums: your releases. */
 export function DistributionList({ go }: { go: (h: string) => void }) {
@@ -108,7 +108,9 @@ export function AlbumEditor({ aid, go }: { aid: string; go: (h: string) => void 
           Each song is shortened by taking whole phrases out of its middle with a beat-matched crossfade, so it keeps its own
           intro and ending. Rules: every length different, all between 2:40 and 7:00, at most one around 7:00 (6:55+), and
           your favourite (★) is one of the longest. Where a cut song would stop abruptly, it winds down, stops on the beat
-          and rings out. The order is chosen for flow: matching keys and tempos,
+          and rings out. Each track's switch picks “App trims it” or “Keep as is”: songs with vocals start as kept (trim
+          the beat in the Singing Studio before singing instead), and kept tracks stay their own length, outside the
+          rules, as long as no two lengths match. The order is chosen for flow: matching keys and tempos,
           an energy build to about two thirds of the way, and your favourite in the first three.
         </p>
         {picker && <SourcePicker album={a} onAdd={(items) => { setPicker(false); act(() => albumApi.addTracks(aid, items)); }} />}
@@ -190,7 +192,9 @@ function TrackRow({ a, i, patch }: { a: Album; i: number; patch: (b: Parameters<
   const t = a.tracks[i];
   const p = a.plan?.tracks[t.id];
   const file = a.rendered?.files.find((f) => f.id === t.id);
-  const src = file ? albumApi.fileUrl(a.id, file.num, "mp3", a.rendered!.time) : urls.beatFile(t.bid, t.vid, "preview.mp3");
+  const src = file ? albumApi.fileUrl(a.id, file.num, "mp3", a.rendered!.time)
+    : t.sid ? singApi.outUrl(t.sid, "mix.mp3", 0) : urls.beatFile(t.bid!, t.vid!, "preview.mp3");
+  const trim = t.trim !== false;
   const cur = player.isCurrent(src);
   const fav = a.favorite === t.id;
   const flow = a.plan?.flow.find((f) => f.to === t.id);
@@ -211,21 +215,26 @@ function TrackRow({ a, i, patch }: { a: Album; i: number; patch: (b: Parameters<
         <div className="grow album-title">
           <DetailInput value={t.title} label={`Title of track ${i + 1}`} onSave={(v) => patch({ titles: { [t.id]: v } })} />
           <div className="muted small">
-            from {t.source}{t.source_len ? ` (${fmtTime(t.source_len)})` : ""}{t.missing && <b className="err-text"> · beat deleted</b>}
+            from {t.source}{t.source_len ? ` (${fmtTime(t.source_len)})` : ""}{t.missing && <b className="err-text"> · {t.sid ? "song" : "beat"} deleted</b>}
+            {t.outdated && <b className="warn-text"> · remade in the Singing Studio: plan again to use the new mix</b>}
             {p?.choice && ` · ${p.choice.why}`}{p && ` · ${p.key}, ${p.tempo} BPM`}
             {file && !cur && ` · made: ${fmtTime(file.length)}`}{!file && a.rendered === null && a.plan && " · preview is the original"}
           </div>
         </div>
         <button className={"icon-btn fav" + (fav ? " on" : "")} aria-label={fav ? "Your favourite" : "Make this your favourite"}
           title="Your favourite: it gets one of the longest lengths" onClick={() => patch({ favorite: fav ? null : t.id })}>★</button>
-        {p ? (
+        <button className={"btn small trim-toggle" + (trim ? "" : " ghost")} aria-pressed={trim}
+          title={trim ? "The app picks a length for it (2:40-7:00), cut on the bar line with a smooth ending. Click to keep it as it is."
+            : "Kept at its own length, outside the length rules. Click to let the app trim it."}
+          onClick={() => patch({ trim: { [t.id]: !trim } })}>{trim ? "✂ App trims it" : "Keep as is"}</button>
+        {p && trim ? (
           <select className="select length-select" value={p.choice?.length ?? ""} aria-label={`Length of track ${i + 1}`}
             onChange={(e) => patch({ length: { [t.id]: Number(e.target.value) } })}>
             {p.options.map((o) => (
               <option key={o.length} value={o.length}>{fmtTime(o.length)} · {KIND_ICON[o.kind]}{o.score >= 0.85 ? " ✓" : ""}</option>
             ))}
           </select>
-        ) : <span className="muted small mono">{t.source_len ? fmtTime(t.source_len) : ""}</span>}
+        ) : <span className="muted small mono length-select">{p?.choice ? fmtTime(p.choice.length) : t.source_len ? fmtTime(t.source_len) : ""}</span>}
         <span className="row tight">
           <button className="icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => move(-1)}>↑</button>
           <button className="icon-btn" aria-label="Move down" disabled={i === a.tracks.length - 1} onClick={() => move(1)}>↓</button>
@@ -236,17 +245,44 @@ function TrackRow({ a, i, patch }: { a: Album; i: number; patch: (b: Parameters<
   );
 }
 
-function SourcePicker({ album, onAdd }: { album: Album; onAdd: (items: { bid: string; vid: string }[]) => void }) {
+function SourcePicker({ album, onAdd }: { album: Album; onAdd: (items: ({ bid: string; vid: string } | { sid: string })[]) => void }) {
   const player = usePlayer();
   const [src, setSrc] = useState<AlbumSource[] | null>(null);
+  const [songs, setSongs] = useState<AlbumSongSource[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  useEffect(() => { albumApi.sources().then(setSrc).catch(() => setSrc([])); }, []);
-  const have = new Set(album.tracks.map((t) => t.vid));
-  if (!src) return <p className="muted">Loading your beats…</p>;
-  if (!src.length) return <p className="muted">No beat versions yet. Make some in the Beat Maker first.</p>;
+  useEffect(() => {
+    albumApi.sources().then(setSrc).catch(() => setSrc([]));
+    albumApi.songSources().then(setSongs).catch(() => setSongs([]));
+  }, []);
+  const have = new Set(album.tracks.map((t) => t.vid ?? `song:${t.sid}`));
+  if (!src || !songs) return <p className="muted">Loading your beats and songs…</p>;
+  if (!src.length && !songs.length) return <p className="muted">No beat versions or finished songs yet. Make some in the Beat Maker or the Singing Studio first.</p>;
   const k = (bid: string, vid: string) => `${bid}:${vid}`;
+  const toggle = (id: string) => { const s = new Set(sel); if (s.has(id)) s.delete(id); else s.add(id); setSel(s); };
   return (
     <div className="picker stack">
+      {songs.length > 0 && (
+        <div className="picker-beat">
+          <b>Songs with vocals</b> <span className="muted small">Singing Studio · kept as they are unless you switch them to “App trims it”</span>
+          <div className="chips">
+            {songs.map((g) => {
+              const id = `song:${g.sid}`;
+              const added = have.has(id);
+              const pv = singApi.outUrl(g.sid, "mix.mp3", g.made);
+              return (
+                <span key={g.sid} className="row tight">
+                  <button className={"chip" + (sel.has(id) ? " on" : "")} disabled={added} onClick={() => toggle(id)}>
+                    {g.name} · {fmtTime(g.duration)}{g.stale ? " · last mix out of date" : ""}{added ? " · added" : ""}
+                  </button>
+                  <button className="icon-btn" aria-label={`Play ${g.name}`} onClick={() => player.toggle(pv)}>
+                    {player.isCurrent(pv) && player.playing ? "❚❚" : "▶"}
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {src.map((b) => (
         <div key={b.bid} className="picker-beat">
           <b>{b.name}</b> <span className="muted small">{b.genres.join(", ")}</span>
@@ -274,7 +310,8 @@ function SourcePicker({ album, onAdd }: { album: Album; onAdd: (items: { bid: st
       <div className="row">
         <span className="muted small grow">♥ = versions you liked.</span>
         <button className="btn primary" disabled={!sel.size}
-          onClick={() => onAdd([...sel].map((s) => ({ bid: s.split(":")[0], vid: s.split(":")[1] })))}>
+          onClick={() => onAdd([...sel].map((s) => s.startsWith("song:") ? { sid: s.slice(5) }
+            : { bid: s.split(":")[0], vid: s.split(":")[1] }))}>
           Add {sel.size || ""} song{sel.size === 1 ? "" : "s"}
         </button>
       </div>

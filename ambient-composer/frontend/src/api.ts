@@ -1,4 +1,4 @@
-import type { SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -183,13 +183,14 @@ export const albumApi = {
   list: () => req<AlbumListItem[]>("GET", "/api/albums"),
   create: (title: string) => req<Album>("POST", "/api/albums", { title }),
   sources: () => req<AlbumSource[]>("GET", "/api/albums/sources"),
+  songSources: () => req<AlbumSongSource[]>("GET", "/api/albums/song-sources"),
   get: (id: string) => req<Album>("GET", A(id)),
   patch: (id: string, body: {
     details?: Partial<AlbumDetails>; titles?: Record<string, string>; favorite?: string | null; remove?: string;
-    order?: string[]; length?: Record<string, number>; keep_order?: boolean;
+    order?: string[]; length?: Record<string, number>; keep_order?: boolean; trim?: Record<string, boolean>;
   }) => req<Album>("PATCH", A(id), body),
   remove: (id: string) => req<{ ok: boolean }>("DELETE", A(id)),
-  addTracks: (id: string, items: { bid: string; vid: string }[]) => req<Album>("POST", `${A(id)}/tracks`, { items }),
+  addTracks: (id: string, items: ({ bid: string; vid: string } | { sid: string })[]) => req<Album>("POST", `${A(id)}/tracks`, { items }),
   plan: (id: string, seed?: number) => req<Album>("POST", `${A(id)}/plan`, { seed }),
   render: (id: string) => req<Album>("POST", `${A(id)}/render`),
   cover: (id: string, file: Blob, name = "cover.png") => {
@@ -215,14 +216,17 @@ export const singApi = {
     place_at?: Partial<Record<SingSlot, number>>; bpm?: number | null;
   }) => req<SingSession>("PATCH", SG(id), body),
   remove: (id: string) => req<{ ok: boolean }>("DELETE", SG(id)),
-  upload: (id: string, slot: SingSlot, file: File) => {
+  upload: (id: string, slot: SingSlot, file: File, recordedOffset?: number) => {
     const fd = new FormData();
     fd.append("file", file, file.name);
+    if (recordedOffset !== undefined) fd.append("recorded_offset", recordedOffset.toFixed(4));
     return req<SingSession>("POST", `${SG(id)}/inputs/${slot}`, fd);
   },
   fromBeat: (id: string, bid: string, vid: string) => req<SingSession>("POST", `${SG(id)}/inputs/inst/beat`, { bid, vid }),
   removeInput: (id: string, slot: SingSlot) => req<SingSession>("DELETE", `${SG(id)}/inputs/${slot}`),
   make: (id: string) => req<SingSession>("POST", `${SG(id)}/make`),
+  trimOptions: (id: string) => req<SingTrimOptions>("GET", `${SG(id)}/trim`),
+  trim: (id: string, length: number | null) => req<SingSession>("POST", `${SG(id)}/trim`, { length }),
   inputUrl: (id: string, slot: SingSlot, ext: "mp3" | "json", token: string) => `${SG(id)}/inputs/${slot}.${ext}?v=${token}`,
   outUrl: (id: string, name: string, v: number) => `${SG(id)}/out/${name}?v=${v}`,
   downloadUrl: (id: string, what: "mix" | "vocals", fmt: "mp3" | "wav" | "flac") => `${SG(id)}/download/${what}.${fmt}`,
