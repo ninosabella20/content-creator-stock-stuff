@@ -718,5 +718,6 @@ def view(bid: str) -> dict:
             d["understand_job"] = jobs.public(sorted(last, key=lambda x: x["created"])[-1])
     d["in_run_list"] = in_run_list(bid)
     d["live_active"] = kaggle_live.active()
+    d["live_host"] = _host()
     d["options"] = {"genres": GENRES, "moods": MOODS, "quick_feedback": list(QUICK_FEEDBACK)}
     return d

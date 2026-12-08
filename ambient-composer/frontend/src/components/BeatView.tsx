@@ -41,6 +41,7 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
   }, [running, load]);
 
   if (!beat) return err ? <div className="banner error">{err}</div> : <p className="muted">Loading…</p>;
+  const host = beat.live_host ?? "Kaggle";
   const s = beat.spec;
   const configured = settings?.kaggle.has_token && settings.kaggle.username;
 
@@ -169,13 +170,13 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
         </details>
         <div className="settings-foot">
           <span className="muted small">
-            Runs ACE-Step 1.5 (open-source, MIT) on a free Kaggle GPU. Once the Kaggle tab is ready, each 3-minute version
+            Runs ACE-Step 1.5 (open-source, MIT) on a free {host} GPU. Once the {host} tab is ready, each 3-minute version
             takes about 2½ minutes (4 versions ≈ 10 min); shorter beats are quicker.
-            {!beat.live_active && " With no Kaggle session running, builds wait on the run list (home page) and run together."}
+            {!beat.live_active && ` With no ${host} session running, builds wait on the run list (home page) and run together.`}
           </span>
           {beat.live_active ? (
             <button className="btn primary" disabled={!!running || !configured || !!busy}
-              onClick={() => act("Sending to Kaggle…", () => beatApi.generate(bid))}>
+              onClick={() => act(`Sending to ${host}…`, () => beatApi.generate(bid))}>
               {beat.versions.length ? `Generate ${s.variations} more` : `Generate ${s.variations} version${s.variations > 1 ? "s" : ""}`}
             </button>
           ) : beat.in_run_list ? (
@@ -199,18 +200,18 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
       {running && (
         <div className="row">
           <button className="btn ghost small danger" onClick={() => {
-            if (confirm("Cancel this build? If Kaggle hasn't started it yet, it never runs.")) act("Cancelling…", () => beatApi.cancel(bid));
+            if (confirm(`Cancel this build? If ${host} hasn't started it yet, it never runs.`)) act("Cancelling…", () => beatApi.cancel(bid));
           }}>Cancel run</button>
           <span className="muted small">Closing the app doesn't cancel it; use this button.</span>
         </div>
       )}
       {beat.job?.status === "error" && beat.last_job?.log && (
-        <details className="card"><summary>Kaggle log (last lines)</summary><pre className="mono small log">{beat.last_job.log}</pre></details>
+        <details className="card"><summary>{host} log (last lines)</summary><pre className="mono small log">{beat.last_job.log}</pre></details>
       )}
 
       {versions.length > 0 && (
         <FeedbackBox beat={beat} disabled={!!running || !configured || (!beat.live_active && beat.in_run_list)}
-          onSend={(body) => act(body.regenerate ? (beat.live_active ? "Sending to Kaggle…" : "Adding to the run list…") : "Saving…", () => beatApi.feedback(bid, body))} />
+          onSend={(body) => act(body.regenerate ? (beat.live_active ? `Sending to ${host}…` : "Adding to the run list…") : "Saving…", () => beatApi.feedback(bid, body))} />
       )}
 
       <div className="stack">

@@ -331,6 +331,7 @@ export interface Beat {
   caption_preview: string;
   in_run_list: boolean;
   live_active: boolean;
+  live_host?: "Kaggle" | "Colab";
   options: { genres: string[]; moods: string[]; quick_feedback: string[] };
 }
 
