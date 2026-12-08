@@ -12,7 +12,7 @@ from pathlib import Path
 from .planner import DEFAULT_SETTINGS
 
 ROOT = Path(os.environ.get("COMPOSER_DATA", Path(__file__).resolve().parents[2] / "data"))
-MAX_TRACKS = 7
+MAX_TRACKS = 20
 MIN_TRACKS = 3
 _locks: dict[str, threading.RLock] = {}
 _glock = threading.Lock()

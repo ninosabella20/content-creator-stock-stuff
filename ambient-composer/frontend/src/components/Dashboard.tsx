@@ -63,7 +63,7 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
           <div className="tool-kicker">Remix</div>
           <h2>Remix</h2>
           <p className="muted">
-            Upload 3–7 songs or videos and get one continuous mix: the songs chopped into phrases and blended like a DJ set, 15
+            Upload 3–20 songs or videos and get one continuous mix: the songs chopped into phrases and blended like a DJ set, 15
             minutes to 2 hours long.
           </p>
           <div className="create">

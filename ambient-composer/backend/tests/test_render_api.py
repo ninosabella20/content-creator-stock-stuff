@@ -80,8 +80,6 @@ def test_api_workflow_three_and_seven_tracks(ost, data_dir):
     pid7 = c.post("/api/projects", json={"name": "Seven"}).json()["id"]
     r = c.post(f"/api/projects/{pid7}/tracks", files=[("files", (f.name, f.read_bytes())) for f in files]).json()
     assert sum(x["ok"] for x in r["results"]) == 7
-    r = c.post(f"/api/projects/{pid7}/tracks", files=[("files", (files[0].name, files[0].read_bytes()))]).json()
-    assert not r["results"][0]["ok"] and "at most 7" in r["results"][0]["error"]
     assert _wait(c, c.post(f"/api/projects/{pid7}/analyze", json={}).json()["id"])["status"] == "done"
     comp = c.get(f"/api/projects/{pid7}/compatibility").json()
     assert len(comp["tracks"]["matrix"]) == 7
@@ -97,3 +95,42 @@ def test_api_workflow_three_and_seven_tracks(ost, data_dir):
     ids = [t["id"] for t in c.get(f"/api/projects/{pid7}").json()["tracks"]][::-1]
     assert [t["id"] for t in c.post(f"/api/projects/{pid7}/tracks/order", json={"order": ids}).json()["tracks"]] == ids
     json.dumps(plan)
+
+
+def test_remix_with_twenty_songs(data_dir, tmp_path):
+    """The Remix takes up to 20 songs: all are analysed, the plan uses most of them, the mix renders
+    clean, and a 21st is refused."""
+    import make_test_beats as mtb
+    from fastapi.testclient import TestClient
+    from composer import audio_io
+    from composer.api import app
+    c = TestClient(app)
+    pid = c.post("/api/projects", json={"name": "Twenty"}).json()["id"]
+    kinds = ["house", "boombap", "trap"]
+    files = []
+    for i in range(21):
+        x, _ = mtb.song(kinds[i % 3], 45, 100 + i)
+        f = tmp_path / f"song{i + 1:02d}.flac"
+        audio_io.encode_audio(x, f, "flac")
+        files.append(f)
+    r = c.post(f"/api/projects/{pid}/tracks", files=[("files", (f.name, f.read_bytes())) for f in files[:20]]).json()
+    assert sum(x["ok"] for x in r["results"]) == 20
+    r = c.post(f"/api/projects/{pid}/tracks", files=[("files", (files[20].name, files[20].read_bytes()))]).json()
+    assert not r["results"][0]["ok"] and "at most 20" in r["results"][0]["error"]
+    t0 = time.time()
+    assert _wait(c, c.post(f"/api/projects/{pid}/analyze", json={}).json()["id"], 900)["status"] == "done"
+    t_an = time.time() - t0
+    assert len(c.get(f"/api/projects/{pid}/compatibility").json()["tracks"]["matrix"]) == 20
+    t0 = time.time()
+    plan = c.post(f"/api/projects/{pid}/plan", json={"settings": {"duration_min": 15, "mode": "remix"}}).json()
+    t_plan = time.time() - t0
+    assert abs(plan["total_duration"] - 900) < 1e-3
+    used = {b["track_id"] for b in plan["blocks"] if b.get("track_id")}
+    assert len(used) >= 15, len(used)
+    c.post(f"/api/projects/{pid}/plan/approve")
+    t0 = time.time()
+    assert _wait(c, c.post(f"/api/projects/{pid}/render").json()["id"], 900)["status"] == "done"
+    t_render = time.time() - t0
+    proj = c.get(f"/api/projects/{pid}").json()
+    assert proj["renders"][0]["qa"]["clipped_samples"] == 0
+    print(f"20 songs: analysis {t_an:.0f}s, plan {t_plan:.1f}s, 15-min render {t_render:.0f}s, {len(used)} songs used")

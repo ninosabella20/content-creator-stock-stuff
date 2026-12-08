@@ -1,6 +1,6 @@
 # Music Studio
 
-Turns 3–7 recordings from one film, series or game soundtrack into **one continuous cinematic
+Turns 3–20 recordings from one film, series or game soundtrack into **one continuous cinematic
 ambient composition** (15–120 min, default 60). It is not a playlist or a loop tool: it analyses
 the recordings, finds compatible passages and recurring themes, plans a dramatic arc, and renders
 the result with transitions chosen for each junction.
@@ -212,7 +212,7 @@ Projects, uploads and renders are stored in `ambient-composer/data/` (or `COMPOS
 
 ## 2. Using the app
 
-1. **Recordings** – drop 3–7 audio files (MP3, WAV, FLAC, M4A, AAC, OGG, AIFF) **or videos
+1. **Recordings** – drop 3–20 audio files (MP3, WAV, FLAC, M4A, AAC, OGG, AIFF) **or videos
    (MOV, MP4, M4V, MKV, WebM, AVI)** – from a video only the sound is used, and a lossless FLAC of
    it is kept instead of the video. Files with odd or missing extensions are accepted if FFmpeg
    can read them. Each recording has **↓ MP3 / ↓ WAV** buttons, so the app also works as a
