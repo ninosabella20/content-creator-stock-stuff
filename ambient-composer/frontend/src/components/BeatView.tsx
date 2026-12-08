@@ -412,7 +412,7 @@ function VersionCard({ beat, v, setBeat, go }: { beat: Beat; v: BeatVersion; set
           <div className="track-name">Version {v.number}</div>
           <div className="muted small">
             {fmtTime(v.duration)}{v.bpm ? ` · ${v.bpm} BPM` : ""}{v.key ? ` · ${v.key}` : ""} · {new Date(v.created * 1000).toLocaleString()}
-            {v.used_reference ? " · guided by your reference" : ""}
+            {v.used_reference ? " · guided by your reference" : ""}{v.arrangement ? ` · ${v.arrangement.toLowerCase()}` : ""}
             {v.feedback ? ` · you said: “${v.feedback}”` : ""}
           </div>
         </div>

@@ -314,6 +314,7 @@ export interface BeatVersion {
   feedback: string | null;
   engine: string;
   used_reference?: boolean;
+  arrangement?: string | null;
 }
 
 export interface Beat {

@@ -191,6 +191,31 @@ for line in sys.stdin:
                                   shift=3.0, seed=-1, thinking=True,
                                   reference_audio=job.get("ref_path") or None)
         want = int(job["variations"])
+        plan = job.get("plan") or []
+        if plan:
+            # one version at a time, each with its own arrangement direction, creativity and seed,
+            # so the batch doesn't come back as the same song several times
+            beats, err = [], None
+            for i, it in enumerate(plan[:want]):
+                cap = (job["caption"].rstrip(".") + ". " + it["hint"] + ".")[:512]
+                p1 = GenerationParams(**{**params.__dict__, "caption": cap,
+                                         "lm_temperature": float(it.get("lm_temperature", 0.85)),
+                                         "reference_audio": (job.get("ref_path") or None) if it.get("use_ref") else None})
+                res = generate_music(dit, llm, p1, GenerationConfig(batch_size=1, audio_format="flac",
+                                     use_random_seed=True), save_dir="/tmp/ace_out")
+                got = getattr(res, "audios", []) or []
+                if not got:
+                    err = str(getattr(res, "error", None) or "no audio")
+                    continue
+                a = got[0]
+                name = "%s__beat_%d.flac" % (job["job_id"], i + 1)
+                shutil.copy(a["path"], os.path.join("/tmp/ms_results", name))
+                pp = a.get("params") or {}
+                beats.append({"file": name, "seed": pp.get("seed"), "bpm": pp.get("bpm"), "keyscale": pp.get("keyscale")})
+                torch.cuda.empty_cache()
+            out = {"ok": bool(beats), "error": None if beats else err, "beats": beats}
+            print("RESULT " + json.dumps(out, default=str), flush=True)
+            continue
         per = max(1, int(360 // max(1.0, float(job["duration"]))))  # <= 6 min of audio per GPU batch
         beats, err = [], None
         while len(beats) < want:

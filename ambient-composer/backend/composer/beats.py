@@ -11,6 +11,7 @@ a reference track is analysed locally and only its measured traits are used.
 from __future__ import annotations
 
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -601,6 +602,34 @@ def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_
             pass
 
 
+# One arrangement direction per version, so a batch doesn't come back as the same song several times
+# (same prompt + same tempo/key makes the turbo model land on near-identical takes). Drawn at random
+# for every build, so a regenerate also explores new ground.
+ARRANGEMENTS = [
+    "Sparse intro that builds layer by layer into a full drop",
+    "Drum-led groove up front, melody enters later",
+    "Melodic lead carries the track, lighter drums",
+    "Bass-heavy and minimal, lots of space",
+    "Chord-driven with a catchy repeating hook",
+    "Half-time feel in the middle section, then back to full energy",
+    "Bright and bouncy arrangement with syncopated percussion",
+    "Dark, moody arrangement with a slow-burning build",
+    "Starts with the full beat, breakdown in the middle, big return",
+    "Call-and-response between two lead instruments",
+    "Warm, laid-back pocket with swung hi-hats",
+    "Punchy, tight arrangement with short stabs and fills",
+]
+LM_TEMPS = [0.9, 1.05, 0.95, 1.1]  # the song-planning model's creativity, a little different per version
+
+
+def _variation_plan(n: int, use_ref: bool, rng: random.Random | None = None) -> list[dict]:
+    rng = rng or random.Random()
+    picks = rng.sample(ARRANGEMENTS, min(n, len(ARRANGEMENTS)))
+    # with a reference: it guides every other version (1st, 3rd...), the rest follow the words only
+    return [{"hint": picks[i % len(picks)], "lm_temperature": LM_TEMPS[i % len(LM_TEMPS)],
+             "use_ref": use_ref and (n == 1 or i % 2 == 0)} for i in range(n)]
+
+
 def _prepare_job(bid: str) -> tuple[dict, Path | None]:
     """The job for the beat's current description (and its reference clip, if it guides generation)."""
     d = load(bid)
@@ -611,6 +640,7 @@ def _prepare_job(bid: str) -> tuple[dict, Path | None]:
            "duration": clamp_length(spec.get("duration")), "variations": spec.get("variations", 2), "created": time.time()}
     ref = _path(bid) / "reference.mp3"
     use_ref = bool(spec.get("use_reference_audio") and ref.exists())
+    job["plan"] = _variation_plan(int(job["variations"]), use_ref)
     _set_job_state(bid, job_id, caption=caption)
     return job, (ref if use_ref else None)
 
@@ -663,10 +693,15 @@ def _import_versions(bid: str, job: dict, res: dict, dl: Path) -> list[str]:
             bpm = int(round(float(bpm))) if bpm not in (None, "", "N/A") else None
         except (TypeError, ValueError):
             bpm = None
+        plan = job.get("plan") or []
+        m = re.search(r"__beat_(\d+)\.", b["file"])
+        k = int(m.group(1)) - 1 if m else len(new)
+        item = plan[k] if 0 <= k < len(plan) else {}
         new.append({"id": vid, "created": time.time(), "job_id": job["job_id"], "caption": job["caption"],
+                    "arrangement": item.get("hint"),
                     "seed": b.get("seed"), "bpm": bpm or job.get("bpm"), "key": b.get("keyscale") or job.get("key"),
                     "duration": round(len(x) / audio_io.SR, 2), "liked": False, "feedback": None,
-                    "engine": f"ACE-Step 1.5 turbo on {_host()}", "used_reference": bool(job.get("used_reference"))})
+                    "engine": f"ACE-Step 1.5 turbo on {_host()}", "used_reference": bool(job.get("used_reference")) and item.get("use_ref", True)})
 
     def upd(d):
         n0 = len(d["versions"])

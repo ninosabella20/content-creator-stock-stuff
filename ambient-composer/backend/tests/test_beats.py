@@ -141,3 +141,17 @@ def test_slow_queue_is_fine_while_builds_keep_finishing(live, monkeypatch):
     live.notebook.setup = 10**6  # now the tab stops answering: give up after 40 min without progress
     with pytest.raises(jobs.JobError, match="No progress"):
         beats._live_generate_job(lambda p, m: None, b["id"])
+
+
+def test_versions_get_different_directions():
+    """A batch isn't the same prompt N times: each version has its own arrangement and creativity;
+    a reference guides every other version, not all of them."""
+    import random
+    p = beats._variation_plan(4, True, random.Random(1))
+    assert len({x["hint"] for x in p}) == 4 and len({x["lm_temperature"] for x in p}) == 4
+    assert [x["use_ref"] for x in p] == [True, False, True, False]
+    assert beats._variation_plan(1, True)[0]["use_ref"]
+    assert not any(x["use_ref"] for x in beats._variation_plan(3, False))
+    # a regenerate draws new directions
+    assert {x["hint"] for x in beats._variation_plan(2, False, random.Random(2))} != \
+        {x["hint"] for x in beats._variation_plan(2, False, random.Random(3))}
