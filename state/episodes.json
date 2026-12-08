@@ -849,9 +849,60 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-07": {
+      "date": "2026-12-07",
+      "status": "published",
+      "run_id": "47996197327",
+      "updated_at": "2026-12-08T05:55:08+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 459.011,
+      "words": 1200,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/bernstein-says-micron-dram-trending-233813117.html",
+        "https://finance.yahoo.com/markets/stocks/article/roblox-stock-gains-as-bofa-sees-tiktok-moment-coming-with-ai-speeding-up-game-development-194829094.html",
+        "https://finance.yahoo.com/markets/stocks/articles/tesla-tsla-shares-just-hit-034109640.html",
+        "https://finance.yahoo.com/markets/stocks/articles/berkshire-hathaway-sold-costco-stake-003323849.html",
+        "https://finance.yahoo.com/technology/ai/articles/market-chatter-jpmorgan-talks-ai-174023934.html",
+        "https://finance.yahoo.com/healthcare/articles/eli-lilly-unveils-30-billion-001211225.html",
+        "https://finance.yahoo.com/markets/stocks/articles/two-firms-downgraded-ge-vernova-224808692.html",
+        "https://finance.yahoo.com/markets/stocks/articles/air-products-chemicals-sees-2027-051214685.html",
+        "https://finance.yahoo.com/energy/articles/why-conocophillips-cop-back-spotlight-151401148.html",
+        "https://finance.yahoo.com/energy/articles/u-hyperscaler-nuclear-offtake-market-153500102.html",
+        "https://finance.yahoo.com/real-estate/articles/why-prologis-pld-turning-warehouse-021230658.html"
+      ],
+      "produced_at": "2026-12-08T05:55:00+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "_pXqATf1O3E",
+        "url": "https://youtu.be/_pXqATf1O3E",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "7 Dec 2026: S&P 500 Falls 0.95% on Tech Rout and Mega-Cap Weakness",
+        "description": "The S&P 500 dropped 0.95 percent on Monday, December 7, 2026, pressured by sharp tech losses, Nvidia internal-control disclosures, and Tesla calling off its SpaceX merger. In geopolitics, trade surpluses and global supply chain shifts remain in focus.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:14 Market Overview\n00:44 Information Technology: Micron Technology Inc.\n01:13 Communication Services: Roblox Corporation\n01:46 Consumer Discretionary: Tesla Inc.\n02:17 Consumer Staples: Costco Wholesale Corporation\n02:51 Financials: JPMorgan Chase & Co.\n03:27 Health Care: Eli Lilly and Company\n03:58 Industrials: GE Vernova\n04:32 Materials: Air Products and Chemicals, Inc.\n04:58 Energy: ConocoPhillips\n05:29 Utilities: Constellation Energy Corporation\n06:06 Real Estate: Prologis, Inc.\n06:35 Geopolitical Intelligence\n07:11 The Takeaway\n\nSources\n• Information Technology: Micron Technology Inc. (MU): Bernstein Downgrades Micron Technology to Market Perform [TIKR, 2026-12-07] https://finance.yahoo.com/markets/stocks/articles/bernstein-says-micron-dram-trending-233813117.html\n• Communication Services: Roblox Corporation (RBLX): Bank of America Upgrades Roblox on AI-Driven Development Growth [Yahoo Finance, 2026-12-07] https://finance.yahoo.com/markets/stocks/article/roblox-stock-gains-as-bofa-sees-tiktok-moment-coming-with-ai-speeding-up-game-development-194829094.html\n• Consumer Discretionary: Tesla Inc. (TSLA): Tesla Shares Drop Following Collapse of SpaceX Merger Talks [Insider Monkey, 2026-12-08] https://finance.yahoo.com/markets/stocks/articles/tesla-tsla-shares-just-hit-034109640.html\n• Consumer Staples: Costco Wholesale Corporation (COST): Costco Pays Holders a $30-a-Share Special Dividend [24/7 Wall St., 2026-12-08] https://finance.yahoo.com/markets/stocks/articles/berkshire-hathaway-sold-costco-stake-003323849.html\n• Financials: JPMorgan Chase & Co. (JPM): JPMorgan Explores Direct Card Payment Integrations for AI Agents [MT Newswires, 2026-12-07] https://finance.yahoo.com/technology/ai/articles/market-chatter-jpmorgan-talks-ai-174023934.html\n• Health Care: Eli Lilly and Company (LLY): Eli Lilly Unveils $30 Billion Share Buyback and Pipeline Expansion [MarketBeat, 2026-12-08] https://finance.yahoo.com/healthcare/articles/eli-lilly-unveils-30-billion-001211225.html\n• Industrials: GE Vernova (GEV): GE Vernova Downgraded by JPMorgan on Peak Power Order Concerns [TIKR, 2026-12-07] https://finance.yahoo.com/markets/stocks/articles/two-firms-downgraded-ge-vernova-224808692.html\n• Materials: Air Products and Chemicals, Inc. (APD): Air Products and Chemicals Forecasts Slower Earnings Growth for 2027 [MarketBeat, 2026-12-06] https://finance.yahoo.com/markets/stocks/articles/air-products-chemicals-sees-2027-051214685.html\n• Energy: ConocoPhillips (COP): ConocoPhillips Agrees to Sell Norway Business and Teesside Interest to Vår Energi for $2.5 Billion [Simply Wall St., 2026-12-05] https://finance.yahoo.com/energy/articles/why-conocophillips-cop-back-spotlight-151401148.html\n• Utilities: Constellation Energy Corporation (CEG): U.S. Hyperscaler Nuclear Offtake Market Forecasted to Grow Significantly [GlobeNewswire, 2026-12-07] https://finance.yahoo.com/energy/articles/u-hyperscaler-nuclear-offtake-market-153500102.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-07",
+        "date": "2026-12-07",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-07/market-brief-daily-2026-12-07.mp3",
+        "mp3_bytes": 7481215,
+        "duration": 459
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
-    "last_good_text_model": "gemini-3.5-flash"
+    "last_good_text_model": "gemini-3.5-flash-lite"
   }
 }
