@@ -35,6 +35,14 @@ in ~3 min per session, then each 3-minute version takes ~2½ min (4 versions ≈
 Kaggle Secret `KAGGLE_API_TOKEN` (Add-ons → Secrets) lets that tab talk to the app. Sessions use the
 ~30 free GPU hours per week and stop by themselves 30 minutes after their last build finished (the
 app shows the countdown).
+
+**Or run it in Google Colab.** When Kaggle's line is long, switch the session bar on the home page from
+*Kaggle* to *Colab*. The same notebook runs on Colab's free T4 (usually no waiting line) and still
+gets builds and sends beats back through your Kaggle datasets, so nothing goes through a tunnel. One-time
+setup (Settings → Google Colab): download the Colab notebook, upload it in Colab (File → Upload
+notebook), set Runtime → Change runtime type → T4 GPU, and add the secret `KAGGLE_API_TOKEN` (key icon,
+Notebook access on). Then *Start in Colab* opens Colab; open "Music Studio Live (Colab)" and press
+Runtime → Run all. Colab's free GPU time isn't published and it may say none is free on a busy day.
 Artist and song names mean nothing to the model – describe the sound instead.
 
 **Reference tracks.** Drop a song or video at the top of a beat. On your Mac the app takes its

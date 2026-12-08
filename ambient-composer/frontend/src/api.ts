@@ -96,7 +96,13 @@ export const liveApi = {
   status: (refresh = false) => req<LiveSession>("GET", `/api/live${refresh ? "?refresh=1" : ""}`),
   start: () => req<LiveSession>("POST", "/api/live/start"),
   stop: () => req<LiveSession>("POST", "/api/live/stop"),
+  /** Where sessions run: Kaggle's notebook, or Google Colab (free T4, usually no waiting line). */
+  setWhere: (where: "kaggle" | "colab") => req<LiveSession>("POST", "/api/live/where", { where }),
+  colabNotebookUrl: "/api/live/colab.ipynb",
 };
+
+/** "Kaggle" or "Colab" for messages about the live session. */
+export const hostName = (s?: LiveSession | null) => (s?.where === "colab" ? "Colab" : "Kaggle");
 
 export const runListApi = {
   list: () => req<RunList>("GET", "/api/run-list"),

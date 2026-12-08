@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { beatApi } from "../api";
+import { beatApi, liveApi } from "../api";
 import type { AppSettings } from "../types";
 
 export function SettingsPage({ go }: { go: (hash: string) => void }) {
@@ -75,6 +75,30 @@ export function SettingsPage({ go }: { go: (hash: string) => void }) {
           private notebook (“Music Studio Live”) and two private datasets (“Music Studio Jobs” / “Results”) in your account.
           Sessions use your free weekly GPU hours (about 30 per week) only while the Kaggle tab runs, and stop by themselves 30
           minutes after their last build.
+        </p>
+      </div>
+
+      <div className="card stack">
+        <h3>Google Colab (optional: a second free GPU)</h3>
+        <p className="muted small">
+          When Kaggle's waiting line is long, run the same session in Google Colab instead (free T4 GPU, usually no line).
+          It uses the same Kaggle connection above to get the builds and send the beats back, so Kaggle still has to be
+          set up. Pick <b>Kaggle</b> or <b>Colab</b> on the home page's session bar before you start a session.
+        </p>
+        <ol className="how-to">
+          <li><a className="btn small" href={liveApi.colabNotebookUrl} download>Download the Colab notebook</a> (it has your Kaggle username in it, not your token).</li>
+          <li>Open <a href="https://colab.research.google.com/" target="_blank" rel="noreferrer">colab.research.google.com</a>, sign in with Google,
+            and choose <b>File → Upload notebook</b> (or the <b>Upload</b> tab) and pick that file. Colab keeps it in your Google Drive, so this is once only.</li>
+          <li><b>Runtime → Change runtime type → T4 GPU → Save</b>.</li>
+          <li>Click the <b>key icon</b> in Colab's left bar (Secrets) → <b>Add new secret</b>. Name: <code>KAGGLE_API_TOKEN</code>, value: your Kaggle
+            token, and switch <b>Notebook access</b> on.</li>
+          <li>From then on: choose <b>Colab</b> on the home page and start the session; in the Colab tab open “Music Studio Live (Colab)” from
+            your recent notebooks and press <b>Runtime → Run all</b>. Keep the tab open while it works.</li>
+        </ol>
+        <p className="muted small">
+          Colab's free GPU time isn't published and changes with demand; on a busy day it may say no GPU is available (then use Kaggle).
+          It also disconnects if the tab is left alone for a long time. It sets the music model up each session (about 3–5 min), the
+          same as Kaggle.
         </p>
       </div>
     </div>

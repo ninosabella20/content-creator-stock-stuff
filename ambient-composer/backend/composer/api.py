@@ -1,6 +1,7 @@
 """FastAPI application: JSON API under /api, built frontend served at /."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -345,6 +346,20 @@ def _beat(bid: str) -> dict:
 @app.post("/api/live/start")
 def live_start():
     return beats.live_start()
+
+
+@app.post("/api/live/where")
+def live_where(body: dict = Body(...)):
+    """Where sessions run: {"where": "kaggle" | "colab"}."""
+    return beats.set_live_where(str(body.get("where", "")))
+
+
+@app.get("/api/live/colab.ipynb")
+def live_colab_notebook():
+    """The live notebook for Google Colab (upload it there once: File → Upload notebook)."""
+    nb = beats.colab_notebook()
+    return Response(json.dumps(nb, indent=1), media_type="application/x-ipynb+json",
+                    headers={"Content-Disposition": 'attachment; filename="Music Studio Live (Colab).ipynb"'})
 
 
 @app.get("/api/live")

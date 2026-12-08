@@ -352,7 +352,7 @@ def start_understand(bid: str) -> dict:
     if not (_path(bid) / "reference.mp3").exists():
         raise jobs.JobError("Add a reference track first.")
     if not kaggle_live.active():
-        raise jobs.JobError("Start the Kaggle session first (open the Kaggle tab and click Run All).")
+        raise jobs.JobError(_h("Start the Kaggle session first (open the Kaggle tab and click Run All)."))
     _kaggle_env()
     return jobs.submit("beat-" + bid, "understand", _live_understand_job, bid, io=True)
 
@@ -361,13 +361,13 @@ def _live_understand_job(progress, bid: str) -> dict:
     job_id = uuid.uuid4().hex[:8]
     job = {"job_id": job_id, "type": "understand", "created": time.time()}
     env, user = _kaggle_env()
-    progress(0.05, "Sending the clip to your Kaggle session")
+    progress(0.05, _h("Sending the clip to your Kaggle session"))
     try:
         kaggle_live.enqueue(kaggle, env, user, job, _path(bid) / "reference.mp3")
     except RuntimeError as e:
         raise jobs.JobError(str(e)) from e
     dl = beats_dir() / bid / "incoming" / job_id
-    res = _await_live(bid, job_id, dl, progress, "Kaggle: the music model is listening", limit_min=25)
+    res = _await_live(bid, job_id, dl, progress, _h("Kaggle: the music model is listening"), limit_min=25)
     shutil.rmtree(dl, ignore_errors=True)
     if not res.get("ok"):
         raise jobs.JobError(f"The music model couldn't describe the clip: {res.get('error')}")
@@ -452,7 +452,7 @@ def run_all() -> dict:
     env, user = _kaggle_env()
     started = False
     if not kaggle_live.active():
-        kaggle_live.start(kaggle, env, user)
+        kaggle_live.start(kaggle, env, user, live_where())
         started = True
     with _run_list_lock:
         items = [i for i in _run_items() if not jobs.running("beat-" + i["bid"], "generate")]
@@ -469,10 +469,43 @@ def run_all() -> dict:
 
 
 # ------------------------------------------------------------ live session
+def live_where() -> str:
+    """Where live sessions run: "kaggle" (default) or "colab" (Google Colab's free T4)."""
+    w = get_settings().get("live_where", "kaggle")
+    return w if w in kaggle_live.WHERE else "kaggle"
+
+
+def set_live_where(where: str) -> dict:
+    if where not in kaggle_live.WHERE:
+        raise jobs.JobError("Choose Kaggle or Colab.")
+    s = get_settings()
+    s["live_where"] = where
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    store.save_json(settings_path(), s)
+    return live_view()
+
+
+def _h(text: str) -> str:
+    """A session message with the right host name in it."""
+    return text.replace("Kaggle", "Colab") if _host() == "Colab" else text
+
+
+def _host() -> str:
+    """Kaggle or Colab: where the current (or next) session runs, for messages."""
+    s = kaggle_live.state()
+    w = s.get("where", "kaggle") if kaggle_live.active() else live_where()
+    return "Colab" if w == "colab" else "Kaggle"
+
+
+def colab_notebook() -> dict:
+    env, user = _kaggle_env()
+    return kaggle_live.notebook_json(user, "colab")
+
+
 def live_start() -> dict:
     env, user = _kaggle_env()
-    s = kaggle_live.start(kaggle, env, user)
-    return {**live_view(), "url": kaggle_live.notebook_url(user)}
+    s = kaggle_live.start(kaggle, env, user, live_where())
+    return {**live_view(), "url": kaggle_live.notebook_url(user, s["where"])}
 
 
 def live_view(refresh: bool = False) -> dict:
@@ -486,8 +519,12 @@ def live_view(refresh: bool = False) -> dict:
     st = s.get("status", {})
     waited = time.time() - s.get("started", time.time())
     hint = None
+    where = s.get("where", "kaggle") if kaggle_live.active() else live_where()
     if kaggle_live.active() and st.get("stage") in (None, "waiting for Run All", "not started") and waited > 6 * 60:
-        hint = ("Nothing heard from the Kaggle tab yet. Did you click Run All? If it shows a message about a "
+        hint = ("Nothing heard from the Colab tab yet. Did you open Music Studio Live there and press Runtime → Run all? "
+                "If it shows a message about a secret or a GPU, see Settings → Google Colab."
+                if where == "colab" else
+                "Nothing heard from the Kaggle tab yet. Did you click Run All? If it shows a message about a "
                 "secret, add KAGGLE_API_TOKEN under Add-ons → Secrets (see Settings).")
     idle_left = None
     if st.get("idle_since") and st.get("idle_exit") and not s.get("jobs"):
@@ -496,7 +533,7 @@ def live_view(refresh: bool = False) -> dict:
             "pending": len(s.get("jobs", [])), "idle_left": idle_left,
             "started": s.get("started"), "stage": st.get("stage", "waiting for Run All"),
             "ready": bool(st.get("ready")), "error": st.get("error"), "hint": hint,
-            "url": kaggle_live.notebook_url(user)}
+            "where": where, "url": kaggle_live.notebook_url(user, where)}
 
 
 def live_stop() -> dict:
@@ -520,16 +557,16 @@ def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_
             if bid in _cancel:
                 _cancel.discard(bid)
                 st = kaggle_live.state().get("status", {})
-                raise jobs.JobError("Cancelled." + (" (Kaggle had already started it; it finishes there but isn't "
-                                                   "used.)" if st.get("current") == job_id else ""))
+                raise jobs.JobError("Cancelled." + (_h(" (Kaggle had already started it; it finishes there but isn't "
+                                                   "used.)") if st.get("current") == job_id else ""))
             s = kaggle_live.refresh_status(kaggle, env, user, max_age=kaggle_live.STATUS_MAX_AGE)
             st = s.get("status", {})
             stage = st.get("stage") or "waiting for Run All"
             if stage == "failed":
-                raise jobs.JobError(f"The Kaggle session failed: {st.get('error')}")
+                raise jobs.JobError(_h(f"The Kaggle session failed: {st.get('error')}"))
             if stage in ("stopped",) or not kaggle_live.active():
-                raise jobs.JobError("The Kaggle session has stopped. Press Generate to put this on the run list, "
-                                    "then Run all.")
+                raise jobs.JobError(_h("The Kaggle session has stopped. Press Generate to put this on the run list, "
+                                       "then Run all."))
             mark = (stage, st.get("current"), len(st.get("done") or []))
             if mark != seen:
                 seen, t0 = mark, _now()
@@ -553,9 +590,9 @@ def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_
                        "per session)", "loading the model": "Kaggle tab: loading the model"}.get(stage)
                 if ahead:
                     msg = f"Up next on Kaggle: {ahead} build{'s' if ahead > 1 else ''} ahead of this one"
-                progress(0.15 if ahead is None else 0.4, msg or "In the queue of your Kaggle session")
+                progress(0.15 if ahead is None else 0.4, _h(msg or "In the queue of your Kaggle session"))
             if el > limit_min * 60:
-                raise jobs.JobError(f"No progress from the Kaggle session for {limit_min} minutes.")
+                raise jobs.JobError(_h(f"No progress from the Kaggle session for {limit_min} minutes."))
             _sleep(20)
     finally:
         try:
@@ -583,16 +620,16 @@ def _live_generate_job(progress, bid: str, job: dict | None = None) -> dict:
     env, user = _kaggle_env()
     if job is None:
         job, ref = _prepare_job(bid)
-        progress(0.05, "Sending to your Kaggle session")
+        progress(0.05, _h("Sending to your Kaggle session"))
         try:
             kaggle_live.enqueue(kaggle, env, user, job, ref)
         except RuntimeError as e:
             raise jobs.JobError(str(e)) from e
     use_ref = bool(job.get("ref"))
     dl = beats_dir() / bid / "incoming" / job["job_id"]
-    res = _await_live(bid, job["job_id"], dl, progress, "Generating on Kaggle")
+    res = _await_live(bid, job["job_id"], dl, progress, _h("Generating on Kaggle"))
     if not res.get("ok"):
-        raise jobs.JobError(f"Generation failed on Kaggle: {res.get('error')}")
+        raise jobs.JobError(_h(f"Generation failed on Kaggle: {res.get('error')}"))
     progress(0.93, "Preparing your beats")
     if use_ref:
         job["used_reference"] = True
@@ -629,7 +666,7 @@ def _import_versions(bid: str, job: dict, res: dict, dl: Path) -> list[str]:
         new.append({"id": vid, "created": time.time(), "job_id": job["job_id"], "caption": job["caption"],
                     "seed": b.get("seed"), "bpm": bpm or job.get("bpm"), "key": b.get("keyscale") or job.get("key"),
                     "duration": round(len(x) / audio_io.SR, 2), "liked": False, "feedback": None,
-                    "engine": "ACE-Step 1.5 turbo on Kaggle", "used_reference": bool(job.get("used_reference"))})
+                    "engine": f"ACE-Step 1.5 turbo on {_host()}", "used_reference": bool(job.get("used_reference"))})
 
     def upd(d):
         n0 = len(d["versions"])

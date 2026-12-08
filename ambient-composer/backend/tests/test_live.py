@@ -160,3 +160,32 @@ def test_reference_clip_is_heard_and_guides_generation(data_dir, monkeypatch, tm
     assert "ref" not in list(seen.values())[-1]
     d = beats.clear_reference(b["id"])
     assert d["reference"] is None and not ref_mp3.exists()
+
+
+def test_colab_option(data_dir, monkeypatch):
+    """Sessions can run in Google Colab: same notebook code, same datasets, no Kaggle notebook push."""
+    from fastapi.testclient import TestClient
+    from composer.api import app
+    nb = kaggle_live.notebook_json("tester", "colab")
+    code = "".join(nb["cells"][1]["source"])
+    ast.parse(code)
+    assert "google.colab" in code and nb["metadata"]["accelerator"] == "GPU"
+    assert "Run all" in "".join(nb["cells"][0]["source"])
+    fake = FakeKaggleLive()
+    monkeypatch.setattr(beats, "kaggle", fake)
+    beats.save_kaggle("tester", "test-token")
+    c = TestClient(app)
+    assert c.get("/api/live").json()["where"] == "kaggle"
+    assert c.post("/api/live/where", json={"where": "gpu-farm"}).status_code in (400, 409)
+    v = c.post("/api/live/where", json={"where": "colab"}).json()
+    assert v["where"] == "colab" and v["url"].startswith("https://colab.research.google.com")
+    r = c.get("/api/live/colab.ipynb")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    assert json.loads(r.content)["metadata"]["colab"]["gpuType"] == "T4"
+    st = c.post("/api/live/start").json()
+    assert st["active"] and st["where"] == "colab" and "colab.research.google.com" in st["url"]
+    assert fake.pushed is None  # nothing pushed to Kaggle: the user runs their copy in Colab
+    assert set(fake.datasets) == {"tester/music-studio-jobs", "tester/music-studio-results"}
+    assert beats._h("Generating on Kaggle") == "Generating on Colab"
+    c.post("/api/live/where", json={"where": "kaggle"})
+    assert beats._h("Generating on Kaggle") == "Generating on Colab"  # the running session is still in Colab

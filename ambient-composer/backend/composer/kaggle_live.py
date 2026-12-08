@@ -46,7 +46,9 @@ RESULTS = f"{USER}/__RESULTS__"
 IDLE_EXIT = __IDLE__ * 60
 ACE = "/tmp/ace"
 OUT = "/tmp/ms_results"
-LOG = open("/kaggle/working/live_log.txt", "a", buffering=1)
+ON_COLAB = os.path.isdir("/content") and not os.path.isdir("/kaggle")
+HOST = "Colab" if ON_COLAB else "Kaggle"
+LOG = open(("/content" if ON_COLAB else "/kaggle/working") + "/live_log.txt", "a", buffering=1)
 
 
 def log(*a):
@@ -62,23 +64,37 @@ def sh(cmd, cwd=None, env=None, check=True):
     return r.returncode
 
 
-# ---- 1. credentials for the private datasets (Kaggle Secret)
+# ---- 1. credentials for the private datasets (a Kaggle Secret, or a Colab secret)
 try:
-    from kaggle_secrets import UserSecretsClient
-    os.environ["KAGGLE_API_TOKEN"] = UserSecretsClient().get_secret("KAGGLE_API_TOKEN")
+    if ON_COLAB:
+        from google.colab import userdata
+        os.environ["KAGGLE_API_TOKEN"] = userdata.get("KAGGLE_API_TOKEN")
+    else:
+        from kaggle_secrets import UserSecretsClient
+        os.environ["KAGGLE_API_TOKEN"] = UserSecretsClient().get_secret("KAGGLE_API_TOKEN")
 except Exception as e:
     print("\n" + "!" * 70)
     print("Music Studio needs your Kaggle token as a Secret (one-time setup):")
-    print("  Add-ons -> Secrets -> + Add Secret: label KAGGLE_API_TOKEN, value = your token,")
-    print("  tick it to attach it to this notebook, then click Run All again.")
+    if ON_COLAB:
+        print("  Click the key icon in the left bar (Secrets) -> + Add new secret: name KAGGLE_API_TOKEN,")
+        print("  value = your Kaggle token, switch 'Notebook access' on, then Runtime -> Run all again.")
+    else:
+        print("  Add-ons -> Secrets -> + Add Secret: label KAGGLE_API_TOKEN, value = your token,")
+        print("  tick it to attach it to this notebook, then click Run All again.")
     print("!" * 70)
     raise SystemExit(f"Missing secret: {e}")
+if subprocess.run("nvidia-smi", shell=True, capture_output=True).returncode != 0:
+    print("\n" + "!" * 70)
+    print("No GPU in this session. " + ("Runtime -> Change runtime type -> T4 GPU -> Save, then Run all again."
+                                        if ON_COLAB else "Settings (right panel) -> Accelerator -> GPU T4 x2."))
+    print("!" * 70)
+    raise SystemExit("no GPU")
 sh("pip install -q -U kaggle six")
 os.makedirs(OUT, exist_ok=True)
 
 meta = {"title": "Music Studio Results", "id": RESULTS, "licenses": [{"name": "CC0-1.0"}]}
 json.dump(meta, open(os.path.join(OUT, "dataset-metadata.json"), "w"))
-STATUS = {"stage": "starting", "ready": False, "session": None, "done": [], "error": None}
+STATUS = {"stage": "starting", "ready": False, "session": None, "done": [], "error": None, "host": HOST}
 
 
 def publish(note):
@@ -288,20 +304,38 @@ def worker_source(user: str) -> str:
             .replace("__RESULTS__", RESULTS_SLUG).replace("__IDLE__", str(IDLE_EXIT_MIN)))
 
 
-def notebook_json(user: str) -> dict:
+WHERE = ("kaggle", "colab")
+COLAB_URL = "https://colab.research.google.com/"
+
+
+def notebook_json(user: str, where: str = "kaggle") -> dict:
+    """The live notebook. The same code runs on Kaggle and on Google Colab (free T4 there too); on both it
+    talks to the app through the two Kaggle datasets."""
     src = worker_source(user)
-    return {"cells": [{"cell_type": "markdown", "metadata": {}, "source": [
-                "# Music Studio – live Beat Maker\n",
-                "Click **Run All** (top) and keep this tab open. Go back to Music Studio; it shows when the model is ready.\n",
-                "One-time setup: **Add-ons → Secrets → Add Secret** named `KAGGLE_API_TOKEN` with your Kaggle API token, attached to this notebook."]},
+    if where == "colab":
+        intro = ["# Music Studio – live Beat Maker (Google Colab)\n",
+                 "**Runtime → Run all** and keep this tab open. Go back to Music Studio; it shows when the model is ready.\n\n",
+                 "One-time setup:\n",
+                 "1. **Runtime → Change runtime type → T4 GPU → Save**.\n",
+                 "2. Click the **key icon** in the left bar (Secrets) → **Add new secret**: name `KAGGLE_API_TOKEN`, "
+                 "value = your Kaggle API token, and switch **Notebook access** on.\n"]
+        meta = {"accelerator": "GPU", "colab": {"gpuType": "T4", "name": "Music Studio Live (Colab)"}}
+    else:
+        intro = ["# Music Studio – live Beat Maker\n",
+                 "Click **Run All** (top) and keep this tab open. Go back to Music Studio; it shows when the model is ready.\n",
+                 "One-time setup: **Add-ons → Secrets → Add Secret** named `KAGGLE_API_TOKEN` with your Kaggle API token, attached to this notebook."]
+        meta = {}
+    return {"cells": [{"cell_type": "markdown", "metadata": {}, "source": intro},
                       {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
                        "source": src.splitlines(keepends=True)}],
             "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-                         "language_info": {"name": "python"}},
+                         "language_info": {"name": "python"}, **meta},
             "nbformat": 4, "nbformat_minor": 4}
 
 
-def notebook_url(user: str) -> str:
+def notebook_url(user: str, where: str = "kaggle") -> str:
+    if where == "colab":
+        return COLAB_URL  # the notebook lives in the user's Google Drive (uploaded once); Colab lists it there
     return f"https://www.kaggle.com/code/{user}/{NOTEBOOK_SLUG}/edit"
 
 
@@ -364,25 +398,31 @@ def _ensure_datasets(kg, env: dict, user: str, payload: dict) -> None:
             kg(["datasets", "create", "-p", str(td), "-q"], env, timeout=180)
 
 
-def start(kg, env: dict, user: str) -> dict:
-    """New session: fresh job list, datasets present, notebook updated (not run)."""
+def start(kg, env: dict, user: str, where: str = "kaggle") -> dict:
+    """New session: fresh job list, datasets present, Kaggle notebook updated (not run). For Colab the
+    user runs their uploaded copy of the notebook; it picks the new session up from the job list."""
     with _lock:
         sid = uuid.uuid4().hex[:10]
         payload = {"session": sid, "stop": False, "jobs": [], "created": time.time()}
         _ensure_datasets(kg, env, user, payload)
-        with tempfile.TemporaryDirectory() as td:
-            td = Path(td)
-            (td / "live.ipynb").write_text(json.dumps(notebook_json(user)))
-            meta = {"id": f"{user}/{NOTEBOOK_SLUG}", "title": "Music Studio Live", "code_file": "live.ipynb",
-                    "language": "python", "kernel_type": "notebook", "is_private": "true",
-                    "enable_gpu": "true", "enable_internet": "true", "machine_shape": "NvidiaTeslaT4",
-                    "dataset_sources": [], "competition_sources": [], "kernel_sources": [], "model_sources": []}
-            (td / "kernel-metadata.json").write_text(json.dumps(meta))
-            kg(["kernels", "push", "-p", str(td), "--no-run"], env, timeout=180)
-        s = {"session": sid, "started": time.time(), "stopped": False, "jobs": [], "user": user,
+        if where == "kaggle":
+            _push_notebook(kg, env, user)
+        s = {"session": sid, "started": time.time(), "stopped": False, "jobs": [], "user": user, "where": where,
              "status": {"stage": "waiting for Run All", "ready": False}}
         _save_state(s)
         return s
+
+
+def _push_notebook(kg, env: dict, user: str) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        (td / "live.ipynb").write_text(json.dumps(notebook_json(user)))
+        meta = {"id": f"{user}/{NOTEBOOK_SLUG}", "title": "Music Studio Live", "code_file": "live.ipynb",
+                "language": "python", "kernel_type": "notebook", "is_private": "true",
+                "enable_gpu": "true", "enable_internet": "true", "machine_shape": "NvidiaTeslaT4",
+                "dataset_sources": [], "competition_sources": [], "kernel_sources": [], "model_sources": []}
+        (td / "kernel-metadata.json").write_text(json.dumps(meta))
+        kg(["kernels", "push", "-p", str(td), "--no-run"], env, timeout=180)
 
 
 def active() -> bool:

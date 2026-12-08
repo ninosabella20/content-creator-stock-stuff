@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ensureLiveSession, liveApi, runListApi } from "../api";
+import { ensureLiveSession, hostName, liveApi, runListApi } from "../api";
 import type { LiveSession, RunList } from "../types";
 import { fmtTime } from "../util";
 
@@ -19,6 +19,7 @@ export function RunListPanel({ go }: { go: (hash: string) => void }) {
   if (!list) return null;
   const n = list.items.length;
   const active = !!live?.active;
+  const host = hostName(live);
   const run = async () => {
     setBusy(true);
     setErr(null);
@@ -26,9 +27,11 @@ export function RunListPanel({ go }: { go: (hash: string) => void }) {
       const r = await runListApi.runAll(active);
       setLive(r);
       setNote(
-        `Sent ${r.sent} build${r.sent === 1 ? "" : "s"} to Kaggle. ` +
+        `Sent ${r.sent} build${r.sent === 1 ? "" : "s"} to ${hostName(r)}. ` +
           (r.started_now
-            ? "In the Kaggle tab that just opened, click Run All (if Kaggle shows a queue for a GPU, it starts by itself). "
+            ? r.where === "colab"
+              ? "In the Colab tab that just opened, open Music Studio Live and press Runtime → Run all. "
+              : "In the Kaggle tab that just opened, click Run All (if Kaggle shows a queue for a GPU, it starts by itself). "
             : "") +
           "They run one after another; each beat's page shows its progress and results.",
       );
@@ -45,7 +48,7 @@ export function RunListPanel({ go }: { go: (hash: string) => void }) {
       <LiveStrip onChange={setLive} context="home" />
       <div className="card run-list stack">
         <p className="muted small">
-          Kaggle's free GPU often has a waiting line, so prepare several builds first. One click then starts a Kaggle
+          Free GPUs often have a waiting line, so prepare several builds first. One click then starts a {host}
           session and runs them back to back while you have the GPU.
         </p>
         {n === 0 ? (
@@ -74,7 +77,7 @@ export function RunListPanel({ go }: { go: (hash: string) => void }) {
             regenerate.
           </span>
           <button className="btn primary" disabled={!n || busy} onClick={run}>
-            {busy ? "Sending…" : active ? `Send ${n || ""} to the Kaggle session` : `Start Kaggle session & run ${n === 1 ? "it" : `all ${n || ""}`}`}
+            {busy ? "Sending…" : active ? `Send ${n || ""} to the ${host} session` : `Start ${host} session & run ${n === 1 ? "it" : `all ${n || ""}`}`}
           </button>
         </div>
         {note && <div className="banner info">{note}</div>}
@@ -96,6 +99,10 @@ const STAGE_TEXT: Record<string, string> = {
   failed: "Kaggle session failed",
 };
 
+const COLAB_STAGE: Record<string, string> = {
+  "waiting for Run All": "Waiting for the Colab tab: open Music Studio Live there and press Runtime → Run all",
+};
+
 export function LiveStrip({ onChange, context = "beat" }: { onChange?: (s: LiveSession) => void; context?: "home" | "beat" }) {
   const [live, setLive] = useState<LiveSession | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,21 +120,33 @@ export function LiveStrip({ onChange, context = "beat" }: { onChange?: (s: LiveS
     return () => { alive = false; window.clearInterval(t); };
   }, [set]);
   if (!live || !live.configured) return null;
+  const host = hostName(live);
+  const colab = live.where === "colab";
   if (!live.active)
     return (
       <div className="card live-strip">
         <span className="live-dot off" />
+        <span className="seg" role="group" aria-label="Where to run">
+          {(["kaggle", "colab"] as const).map((w) => (
+            <button key={w} className={(live.where ?? "kaggle") === w ? "on" : ""} aria-pressed={(live.where ?? "kaggle") === w}
+              title={w === "colab" ? "Google Colab's free T4: usually no waiting line (set it up once in Settings)" : "Kaggle's free T4 (may have a waiting line)"}
+              onClick={async () => { try { set(await liveApi.setWhere(w)); } catch (e: any) { setErr(e.message); } }}>
+              {w === "colab" ? "Colab" : "Kaggle"}
+            </button>
+          ))}
+        </span>
         <span className="grow">
-          No Kaggle session running.{" "}
+          No {host} session running.{" "}
           {context === "beat"
             ? "Generate adds this beat to your run list; run them all from the home page."
+            : colab ? "Start one in Colab now and keep preparing builds while it sets up."
             : "You can get in line for a GPU now and keep preparing builds while you wait."}
         </span>
         <button className="btn small" disabled={busy} onClick={async () => {
           setBusy(true); setErr(null);
           try { set(await ensureLiveSession()); } catch (e: any) { setErr(e.message); }
           setBusy(false);
-        }}>Get in line now</button>
+        }}>{colab ? "Start in Colab" : "Get in line now"}</button>
         {err && <span className="err-text small">{err}</span>}
       </div>
     );
@@ -141,15 +160,15 @@ export function LiveStrip({ onChange, context = "beat" }: { onChange?: (s: LiveS
     <div className="card live-strip">
       <span className={"live-dot " + (live.ready ? "on" : stage === "failed" ? "bad" : "warm")} />
       <span>
-        <b>{STAGE_TEXT[stage] ?? `Kaggle: ${stage}`}</b>
+        <b>{colab ? (COLAB_STAGE[stage] ?? (STAGE_TEXT[stage] ?? `Kaggle: ${stage}`).replace(/Kaggle/g, "Colab")) : STAGE_TEXT[stage] ?? `Kaggle: ${stage}`}</b>
         <span className="muted small">{extra}</span>
         {live.error && <span className="err-text small"> · {live.error}</span>}
         {live.hint && <div className="warn-text small">{live.hint}</div>}
       </span>
       <span className="grow" />
-      {live.url && <a className="btn small" href={live.url} target="music-studio-kaggle" rel="noreferrer">Open Kaggle tab</a>}
+      {live.url && <a className="btn small" href={live.url} target="music-studio-kaggle" rel="noreferrer">Open {host} tab</a>}
       <button className="btn ghost small danger" onClick={async () => {
-        if (confirm("Stop the Kaggle session? Builds that haven't run yet are dropped; you can start a new session any time.")) set(await liveApi.stop());
+        if (confirm(`Stop the ${host} session? Builds that haven't run yet are dropped; you can start a new session any time.`)) set(await liveApi.stop());
       }}>Stop session</button>
     </div>
   );

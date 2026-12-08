@@ -399,6 +399,7 @@ export interface LiveSession {
   idle_left?: number | null;
   sent?: number;
   started_now?: boolean;
+  where?: "kaggle" | "colab";
 }
 
 export interface RunListItem {
