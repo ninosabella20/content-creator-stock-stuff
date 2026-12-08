@@ -402,6 +402,18 @@ export interface LiveSession {
   sent?: number;
   started_now?: boolean;
   where?: "kaggle" | "colab";
+  queue?: LiveQueueItem[];
+}
+
+export interface LiveQueueItem {
+  job_id: string;
+  bid: string | null;
+  name: string;
+  state: "generating" | "listening" | "waiting" | "downloading";
+  position: number;
+  type: "generate" | "understand";
+  variations?: number;
+  duration?: number;
 }
 
 export interface RunListItem {

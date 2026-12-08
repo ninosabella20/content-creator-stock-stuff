@@ -189,3 +189,20 @@ def test_colab_option(data_dir, monkeypatch):
     assert beats._h("Generating on Kaggle") == "Generating on Colab"
     c.post("/api/live/where", json={"where": "kaggle"})
     assert beats._h("Generating on Kaggle") == "Generating on Colab"  # the running session is still in Colab
+
+
+def test_session_queue_is_shown(data_dir, monkeypatch):
+    fake = FakeKaggleLive()
+    monkeypatch.setattr(beats, "kaggle", fake)
+    beats.save_kaggle("tester", "test-token")
+    beats.live_start()
+    a, b, c = (beats.create(n)["id"] for n in ("Alpha", "Bravo", "Charlie"))
+    s = kaggle_live.state()
+    s["jobs"] = [{"job_id": "j1", "bid": a, "variations": 2, "duration": 180},
+                 {"job_id": "j2", "bid": b, "variations": 4, "duration": 240},
+                 {"job_id": "j3", "bid": c, "variations": 1, "duration": 300}]
+    s["status"] = {"stage": "generating", "ready": True, "current": "j2", "done": ["j1"], "session": s["session"]}
+    kaggle_live._save_state(s)
+    q = beats.live_view()["queue"]
+    assert [(x["name"], x["state"], x["position"]) for x in q] == [
+        ("Alpha", "downloading", 0), ("Bravo", "generating", 0), ("Charlie", "waiting", 1)]

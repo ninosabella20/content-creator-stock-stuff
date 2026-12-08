@@ -360,7 +360,7 @@ def start_understand(bid: str) -> dict:
 
 def _live_understand_job(progress, bid: str) -> dict:
     job_id = uuid.uuid4().hex[:8]
-    job = {"job_id": job_id, "type": "understand", "created": time.time()}
+    job = {"job_id": job_id, "bid": bid, "type": "understand", "created": time.time()}
     env, user = _kaggle_env()
     progress(0.05, _h("Sending the clip to your Kaggle session"))
     try:
@@ -531,10 +531,40 @@ def live_view(refresh: bool = False) -> dict:
     if st.get("idle_since") and st.get("idle_exit") and not s.get("jobs"):
         idle_left = max(0, int(st["idle_since"] + st["idle_exit"] - time.time()))
     return {"configured": True, "active": kaggle_live.active(), "session": s.get("session"),
+            "queue": _session_queue(s) if kaggle_live.active() else [],
             "pending": len(s.get("jobs", [])), "idle_left": idle_left,
             "started": s.get("started"), "stage": st.get("stage", "waiting for Run All"),
             "ready": bool(st.get("ready")), "error": st.get("error"), "hint": hint,
             "where": where, "url": kaggle_live.notebook_url(user, where)}
+
+
+def _session_queue(s: dict) -> list[dict]:
+    """The builds sent to the running session, in the order it runs them, with where each one is."""
+    st = s.get("status", {})
+    names = {}
+    out = []
+    pos = 0
+    for j in s.get("jobs", []):
+        bid = j.get("bid")
+        if not bid:  # sent before builds carried their beat: find it by the last build's id
+            bid = next((b["id"] for b in list_beats()
+                        if (store.read_json(_path(b["id"]) / "beat.json") or {}).get("last_job", {}).get("id") == j["job_id"]), None)
+        if bid and bid not in names:
+            try:
+                names[bid] = load(bid)["name"]
+            except Exception:  # noqa: BLE001
+                names[bid] = "Deleted beat"
+        if j["job_id"] in (st.get("done") or []):
+            state = "downloading"
+        elif st.get("current") == j["job_id"]:
+            state = "listening" if j.get("type") == "understand" else "generating"
+        else:
+            pos += 1
+            state = "waiting"
+        out.append({"job_id": j["job_id"], "bid": bid, "name": names.get(bid, "A beat"), "state": state,
+                    "position": pos if state == "waiting" else 0, "type": j.get("type", "generate"),
+                    "variations": j.get("variations"), "duration": j.get("duration")})
+    return out
 
 
 def live_stop() -> dict:
@@ -636,7 +666,7 @@ def _prepare_job(bid: str) -> tuple[dict, Path | None]:
     spec = d["spec"]
     job_id = uuid.uuid4().hex[:8]
     caption = build_caption(spec, d["feedback"], model_caption(d))
-    job = {"job_id": job_id, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
+    job = {"job_id": job_id, "bid": bid, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
            "duration": clamp_length(spec.get("duration")), "variations": spec.get("variations", 2), "created": time.time()}
     ref = _path(bid) / "reference.mp3"
     use_ref = bool(spec.get("use_reference_audio") and ref.exists())

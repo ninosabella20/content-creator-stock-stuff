@@ -46,6 +46,29 @@ export function RunListPanel({ go }: { go: (hash: string) => void }) {
     <section className="stack">
       <h2 className="section-title">Run list</h2>
       <LiveStrip onChange={setLive} context="home" />
+      {active && !!live?.queue?.length && (
+        <div className="card run-list stack">
+          <h3 className="small-title">Running in the {host} session</h3>
+          <ol className="run-items">
+            {live.queue.map((q) => (
+              <li key={q.job_id} className="run-item">
+                <button className="link grow" disabled={!q.bid} onClick={() => q.bid && go(`#/beats/${q.bid}`)}>
+                  <b>{q.name}</b>
+                  <span className="muted small">
+                    {" "}· {q.type === "understand" ? "listening to the reference"
+                      : `${q.variations ?? "?"} × ${q.duration ? fmtTime(q.duration) : "?"}`}
+                  </span>
+                </button>
+                <span className={"small " + (q.state === "waiting" ? "muted" : "ok-text")}>
+                  {q.state === "generating" ? "● making it now" : q.state === "listening" ? "● listening now"
+                    : q.state === "downloading" ? "done · downloading" : q.position === 1 ? "up next" : `waiting · ${q.position} in line`}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="muted small">Updates every 20 s. Each beat's page shows its own progress and results.</p>
+        </div>
+      )}
       <div className="card run-list stack">
         <p className="muted small">
           Free GPUs often have a waiting line, so prepare several builds first. One click then starts a {host}
