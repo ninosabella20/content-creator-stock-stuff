@@ -46,9 +46,13 @@ RESULTS = f"{USER}/__RESULTS__"
 IDLE_EXIT = __IDLE__ * 60
 ACE = "/tmp/ace"
 OUT = "/tmp/ms_results"
-ON_COLAB = os.path.isdir("/content") and not os.path.isdir("/kaggle")
+# Kaggle sets KAGGLE_KERNEL_RUN_TYPE, Colab sets COLAB_RELEASE_TAG (Colab also has a /kaggle folder)
+ON_KAGGLE = bool(os.environ.get("KAGGLE_KERNEL_RUN_TYPE"))
+ON_COLAB = not ON_KAGGLE and (bool(os.environ.get("COLAB_RELEASE_TAG")) or os.path.isdir("/content"))
 HOST = "Colab" if ON_COLAB else "Kaggle"
-LOG = open(("/content" if ON_COLAB else "/kaggle/working") + "/live_log.txt", "a", buffering=1)
+LOG_DIR = "/content" if ON_COLAB else ("/kaggle/working" if os.path.isdir("/kaggle/working") else "/tmp")
+os.makedirs(LOG_DIR, exist_ok=True)
+LOG = open(LOG_DIR + "/live_log.txt", "a", buffering=1)
 
 
 def log(*a):
