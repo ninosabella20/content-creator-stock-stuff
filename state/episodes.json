@@ -900,6 +900,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-08": {
+      "date": "2026-12-08",
+      "status": "published",
+      "run_id": "48256937991",
+      "updated_at": "2026-12-09T08:15:53+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 562.956,
+      "words": 1416,
+      "story_urls": [
+        "https://finance.yahoo.com/technology/ai/articles/cisco-systems-sees-9-billion-001245194.html",
+        "https://finance.yahoo.com/markets/stocks/articles/charter-soars-13-comcast-7-170511878.html",
+        "https://finance.yahoo.com/markets/stocks/articles/uber-stock-hits-fresh-20-185203194.html",
+        "https://finance.yahoo.com/m/88290d08-3491-312e-8695-6981fea1d89c/amazon-expands-same-day.html",
+        "https://finance.yahoo.com/markets/stocks/articles/goldman-sachs-raises-alternatives-fundraising-171408027.html",
+        "https://finance.yahoo.com/healthcare/articles/abbvie-abbv-says-aquipta-cut-191239868.html",
+        "https://finance.yahoo.com/energy/articles/ge-vernova-supply-aeroderivative-units-221502880.html",
+        "https://finance.yahoo.com/m/63e4c6f5-f1ee-399e-ac03-e02fd30e7cf0/gold-fields-walks-away-from.html",
+        "https://finance.yahoo.com/energy/articles/kinder-morgan-bets-14-4-020622791.html",
+        "https://finance.yahoo.com/energy/articles/nextera-dominion-strike-499-million-041000835.html",
+        "https://finance.yahoo.com/real-estate/articles/138th-common-stock-monthly-dividend-210500939.html"
+      ],
+      "produced_at": "2026-12-09T08:15:44+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "26w2boNbA-Q",
+        "url": "https://youtu.be/26w2boNbA-Q",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "8 Dec 2026: S&P 500 Gains 0.45% as Fed Decision Nears",
+        "description": "U.S. stocks edged up on Tuesday led by communication services and technology, though the broader market remains down for the week ahead of the Federal Reserve's rate decision.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:12 Market Overview\n00:48 Information Technology: Cisco Systems, Inc.\n01:32 Communication Services: Charter Communications, Inc.\n02:10 Consumer Discretionary: Uber Technologies, Inc.\n02:51 Consumer Staples: Amazon.com, Inc.\n03:30 Financials: The Goldman Sachs Group, Inc.\n04:09 Health Care: AbbVie Inc.\n04:47 Industrials: GE Vernova\n05:25 Materials: Gold Fields Limited\n05:59 Energy: Kinder Morgan, Inc.\n06:38 Utilities: NextEra Energy, Inc.\n07:21 Real Estate: Realty Income Corporation\n08:01 Geopolitical Intelligence\n08:55 The Takeaway\n\nSources\n• Information Technology: Cisco Systems, Inc. (CSCO): Cisco Systems Targets $9 Billion in AI Revenue [MarketBeat, 2026-12-09] https://finance.yahoo.com/technology/ai/articles/cisco-systems-sees-9-billion-001245194.html\n• Communication Services: Charter Communications, Inc. (CHTR): Charter and Comcast Surge Following AT&T's Weak Broadband Outlook [TIKR, 2026-12-08] https://finance.yahoo.com/markets/stocks/articles/charter-soars-13-comcast-7-170511878.html\n• Consumer Discretionary: Uber Technologies, Inc. (UBER): Uber Stock Hits 20-Month Low as MoffettNathanson Downgrades to Neutral [Stocktwits, 2026-12-08] https://finance.yahoo.com/markets/stocks/articles/uber-stock-hits-fresh-20-185203194.html\n• Consumer Staples: Amazon.com, Inc. (AMZN): Amazon Expands Same-Day Grocery Delivery to Over 3,000 U.S. Cities [The Wall Street Journal, 2026-12-08] https://finance.yahoo.com/m/88290d08-3491-312e-8695-6981fea1d89c/amazon-expands-same-day.html\n• Financials: The Goldman Sachs Group, Inc. (GS): Goldman Sachs Raises Alternatives Fundraising Target to $150 Billion [MarketBeat, 2026-12-08] https://finance.yahoo.com/markets/stocks/articles/goldman-sachs-raises-alternatives-fundraising-171408027.html\n• Health Care: AbbVie Inc. (ABBV): AbbVie Announces Phase 3 Trial Results for Migraine Drug [Simply Wall St., 2026-12-08] https://finance.yahoo.com/healthcare/articles/abbvie-abbv-says-aquipta-cut-191239868.html\n• Industrials: GE Vernova (GEV): GE Vernova to Supply Aeroderivative Units for Newfoundland Power Plant [POWER Magazine, 2026-12-08] https://finance.yahoo.com/energy/articles/ge-vernova-supply-aeroderivative-units-221502880.html\n• Materials: Gold Fields Limited (GFI): Gold Fields Withdraws $25 Billion Acquisition Bid for Northern Star Resources [The Wall Street Journal, 2026-12-08] https://finance.yahoo.com/m/63e4c6f5-f1ee-399e-ac03-e02fd30e7cf0/gold-fields-walks-away-from.html\n• Energy: Kinder Morgan, Inc. (KMI): Kinder Morgan Forecasts 2027 Earnings Dip Amid $14.4 Billion Project Backlog [Oilprice.com, 2026-12-09] https://finance.yahoo.com/energy/articles/kinder-morgan-bets-14-4-020622791.html\n• Utilities: NextEra Energy, Inc. (NEE): NextEra Energy and Dominion Energy Reach $499 Million South Carolina Settlement [Oilprice.com, 2026-12-09] https://finance.yahoo.com/energy/articles/nextera-dominion-strike-499-million-041000835.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-08",
+        "date": "2026-12-08",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-08/market-brief-daily-2026-12-08.mp3",
+        "mp3_bytes": 9144262,
+        "duration": 563
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
