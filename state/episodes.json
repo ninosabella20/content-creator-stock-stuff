@@ -951,6 +951,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-09": {
+      "date": "2026-12-09",
+      "status": "published",
+      "run_id": "48500660680",
+      "updated_at": "2026-12-10T08:10:02+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 442.869,
+      "words": 1240,
+      "story_urls": [
+        "https://finance.yahoo.com/technology/ai/articles/broadcom-q4-earnings-call-highlights-011307424.html",
+        "https://finance.yahoo.com/technology/ai/articles/meta-faces-uk-antitrust-probe-013402542.html",
+        "https://finance.yahoo.com/markets/stocks/articles/space-exploration-technologies-spcx-undervalued-031236719.html",
+        "https://finance.yahoo.com/m/58f51e42-535d-34cf-9151-07fec5bc6dfe/campbell%E2%80%99s-earnings-show-its.html",
+        "https://finance.yahoo.com/markets/stocks/articles/jpmorgan-chase-co-raises-2027-181229810.html",
+        "https://finance.yahoo.com/healthcare/articles/mbx-biosciences-soars-59-obesity-170148105.html",
+        "https://finance.yahoo.com/markets/stocks/articles/does-raised-2027-outlook-change-181331814.html",
+        "https://finance.yahoo.com/markets/stocks/articles/air-products-chemicals-cfo-change-060938576.html",
+        "https://finance.yahoo.com/energy/articles/kinder-morgan-sees-4-adjusted-161332341.html",
+        "https://finance.yahoo.com/energy/articles/nextera-dominion-reach-agreement-south-145714563.html",
+        "https://finance.yahoo.com/real-estate/articles/american-tower-sees-growth-rebounding-141225182.html"
+      ],
+      "produced_at": "2026-12-10T08:09:51+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "SVlfRZU1LhA",
+        "url": "https://youtu.be/SVlfRZU1LhA",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "9 Dec 2026: Fed Rate Hike Shakes Markets as S&P 500 Holds Flat",
+        "description": "U.S. stocks finished essentially flat on Wednesday as the S&P 500 edged up 0.05 percent, shaking off initial losses following a hawkish Federal Reserve interest rate hike and signals of additional tightening into 2027.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:10 Market Overview\n00:55 Information Technology: Broadcom Inc.\n01:28 Communication Services: Meta Platforms, Inc.\n02:00 Consumer Discretionary: Tesla, Inc.\n02:29 Consumer Staples: Campbell Soup Company\n02:55 Financials: JPMorgan Chase & Co.\n03:28 Health Care: MBX Biosciences, Inc.\n03:50 Industrials: Deere & Company\n04:18 Materials: Air Products and Chemicals, Inc.\n04:47 Energy: Kinder Morgan, Inc.\n05:12 Utilities: NextEra Energy, Inc.\n05:37 Real Estate: American Tower Corporation\n06:01 Geopolitical Intelligence\n06:52 The Takeaway\n\nSources\n• Information Technology: Broadcom Inc. (AVGO): Broadcom Lifts Fiscal 2027 AI Revenue Target to $125 Billion on Custom Chip Surge [MarketBeat, 2026-12-10] https://finance.yahoo.com/technology/ai/articles/broadcom-q4-earnings-call-highlights-011307424.html\n• Communication Services: Meta Platforms, Inc. (META): Meta Faces UK Antitrust Investigation Over Alleged WhatsApp AI Restrictions [International Business Times, 2026-12-10] https://finance.yahoo.com/technology/ai/articles/meta-faces-uk-antitrust-probe-013402542.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla Halts Merger Talks With SpaceX Over Valuation Disagreements [Simply Wall St., 2026-12-10] https://finance.yahoo.com/markets/stocks/articles/space-exploration-technologies-spcx-undervalued-031236719.html\n• Consumer Staples: Campbell Soup Company (CPB): Campbell's Reaffirms Full-Year Outlook as Snacks Operating Profit Plunges 60% [Barrons.com, 2026-12-09] https://finance.yahoo.com/m/58f51e42-535d-34cf-9151-07fec5bc6dfe/campbell%E2%80%99s-earnings-show-its.html\n• Financials: JPMorgan Chase & Co. (JPM): JPMorgan Chase raises 2027 expense outlook to $117 billion [MarketBeat, 2026-12-09] https://finance.yahoo.com/markets/stocks/articles/jpmorgan-chase-co-raises-2027-181229810.html\n• Health Care: MBX Biosciences, Inc. (MBX): MBX Biosciences Surges 59% After Weight-Loss Drug Phase Trial Results [TIKR, 2026-12-09] https://finance.yahoo.com/healthcare/articles/mbx-biosciences-soars-59-obesity-170148105.html\n• Industrials: Deere & Company (DE): Deere Reports Quarterly Profit, Guides 2027 Net Income and Raises Dividend [Simply Wall St., 2026-12-09] https://finance.yahoo.com/markets/stocks/articles/does-raised-2027-outlook-change-181331814.html\n• Materials: Air Products and Chemicals, Inc. (APD): Air Products Names Benjamin M. Hussa as Chief Financial Officer [Simply Wall St., 2026-12-06] https://finance.yahoo.com/markets/stocks/articles/air-products-chemicals-cfo-change-060938576.html\n• Energy: Kinder Morgan, Inc. (KMI): Kinder Morgan Unveils 2027 Outlook with $4.4B Capex and Record Backlog [MarketBeat, 2026-12-09] https://finance.yahoo.com/energy/articles/kinder-morgan-sees-4-adjusted-161332341.html\n• Utilities: NextEra Energy, Inc. (NEE): NextEra and Dominion Reach South Carolina Settlement on $66.8 Billion Merger [Utility Dive, 2026-12-09] https://finance.yahoo.com/energy/articles/nextera-dominion-reach-agreement-south-145714563.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-09",
+        "date": "2026-12-09",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-09/market-brief-daily-2026-12-09.mp3",
+        "mp3_bytes": 7222912,
+        "duration": 443
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
