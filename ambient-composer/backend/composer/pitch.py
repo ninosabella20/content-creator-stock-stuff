@@ -38,6 +38,43 @@ def track(y: np.ndarray, sr: int) -> dict:
     return {"f0": f0, "voiced": vflag, "prob": vprob, "rms": rms}
 
 
+def clean(f0: np.ndarray, max_gap: int = 7) -> np.ndarray:
+    """The tracker's slips mended, so a held line stays one line: single-frame octave jumps are put back
+    in their octave, and dropouts of up to ``max_gap`` frames (70 ms) inside a note, or between two
+    syllables on nearby pitches, are filled by gliding across them. Unfixed, each slip turns into a
+    hole in the tuning or a note wrongly cut, which is what makes a tuned voice sound choppy."""
+    f0 = np.asarray(f0, float)
+    v = ~np.isnan(f0)
+    if v.sum() < 3:
+        return f0.copy()
+    midi = np.full(len(f0), np.nan)
+    midi[v] = hz_to_midi(f0[v])
+    # octave slips: a frame an octave away from the local median of its neighbours
+    idx = np.flatnonzero(v)
+    vm = midi[idx]
+    for k in range(len(idx)):
+        lo, hi = max(0, k - 7), min(len(idx), k + 8)
+        near = idx[lo:hi]
+        close = np.abs(near - idx[k]) <= 12
+        med = float(np.median(vm[lo:hi][close]))
+        d = vm[k] - med
+        if abs(abs(d) - 12) < 1.5:
+            midi[idx[k]] = vm[k] - 12 * np.sign(d)
+    # short dropouts between voiced frames on close pitches
+    edges = np.flatnonzero(np.diff(v.astype(np.int8)))
+    for e in edges:
+        if v[e] and not v[e + 1]:  # a gap starts after e
+            j = e + 1
+            while j < len(v) and not v[j]:
+                j += 1
+            if j < len(v) and j - e - 1 <= max_gap and abs(midi[j] - midi[e]) < 3.0:
+                midi[e + 1:j] = np.interp(np.arange(e + 1, j), [e, j], [midi[e], midi[j]])
+    out = np.full(len(f0), np.nan)
+    ok = ~np.isnan(midi)
+    out[ok] = 440.0 * 2 ** ((midi[ok] - 69) / 12)
+    return out
+
+
 def scale_pcs(tonic: int | None, mode: str | None) -> list[int]:
     if tonic is None:
         return list(range(12))  # unknown key: chromatic
@@ -85,6 +122,7 @@ def plan(f0: np.ndarray, tonic: int | None, mode: str | None, hardness: float = 
     to that note instead of being treated as wrong.
     """
     from scipy.ndimage import uniform_filter1d
+    f0 = clean(f0)
     midi = np.where(np.isnan(f0), np.nan, hz_to_midi(np.where(np.isnan(f0), 440, f0)))
     pcs = scale_pcs(tonic, mode)
     corr = np.zeros(len(midi))
@@ -129,7 +167,8 @@ def plan(f0: np.ndarray, tonic: int | None, mode: str | None, hardness: float = 
         report.append({"start": round(a * HOP_S, 2), "end": round(b * HOP_S, 2), "sung": round(med, 2),
                        "target": tgt, "off_cents": int(round(dev * 100)), "wobble": round(wobble, 2), "cut": bool(way_off)})
     # smooth the correction's steps so note changes glide like a real voice (faster when harder)
-    w = max(1, int(round((1 - hardness) * 6 + 1)))
+    # (never a hard step: even hard-tune takes 30 ms, or the jump itself is heard as a click)
+    w = max(3, int(round((1 - hardness) * 6 + 1)))
     if w > 1:
         kern = np.ones(w) / w
         v = ~np.isnan(midi)
@@ -177,6 +216,7 @@ def psola(x: np.ndarray, sr: int, f0: np.ndarray, semitones: np.ndarray) -> np.n
     """Shift the pitch of mono ``x`` by ``semitones`` (per 10 ms frame) where ``f0`` is voiced."""
     from scipy import signal
     n = len(x)
+    f0 = clean(f0)
     voiced = ~np.isnan(f0)
     if not voiced.any() or not np.any(np.abs(semitones[voiced]) > 0.01):
         return x.copy()
@@ -224,18 +264,19 @@ def psola(x: np.ndarray, sr: int, f0: np.ndarray, semitones: np.ndarray) -> np.n
             s += T / max(0.5, ratio[min(si, n - 1)])
     filled = wsum > 1e-3
     y[filled] /= np.maximum(wsum[filled], 0.6)
-    # blend: shifted signal in voiced regions, original elsewhere, with 8 ms ramps
+    # blend: shifted signal in voiced regions, original elsewhere, with 20 ms ramps (shorter ones
+    # are heard as a flutter wherever the voice drifts in and out of voicing)
     m = (vmask & filled).astype(float)
-    k = int(0.008 * sr)
+    k = int(0.02 * sr)
     m = np.convolve(m, np.ones(k) / k, mode="same")
     return (m * y + (1 - m) * x).astype(np.float32)
 
 
 def apply_cut(x: np.ndarray, sr: int, cut: np.ndarray) -> np.ndarray:
-    """Silence the cut frames with 20 ms fades."""
+    """Silence the cut frames with 40 ms fades (a shorter fade cuts the line off with a click)."""
     if not cut.any():
         return x
     keep = 1.0 - _frames_to_samples(cut.astype(float), len(x), sr)
-    k = int(0.02 * sr)
+    k = int(0.04 * sr)
     keep = np.clip(np.convolve(keep, np.ones(k) / k, mode="same"), 0, 1)
     return (x * keep).astype(np.float32)

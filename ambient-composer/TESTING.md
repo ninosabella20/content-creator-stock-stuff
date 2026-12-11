@@ -102,6 +102,10 @@ voice with formants and vibrato singing chord tones, every note a known amount o
 * PSOLA moves notes 35–45 cents off to within 15 cents and keeps the length and level.
 * A note a semitone outside the key is cut, but kept and tuned to it when the backing plays that
   note; a note that never settles is cut; nothing is cut with cutting set to *Never*.
+* Tracker slips (25 dropouts of 1–5 frames and octave jumps planted in an 8-note line, hard tuning,
+  cutting on): nothing is cut, it stays ≤ 10 notes, the level never drops 6 dB below the input inside
+  the line, and every note ends within 15 cents. (Before the fix, a 4-voice benchmark with such slips
+  lost 17% of the sung audio to wrong cuts; after it, none.)
 * Placement without bleed: a full take with 120 ms latency is placed within 20 ms; a 30-s take
   recorded on its own lands at the right spot (39.5 s) or among the offered alternatives.
 * Bleed: the beat in the recording (through a simulated room) gives the exact lag (1.234 s, within

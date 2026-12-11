@@ -83,7 +83,9 @@ trim again. *Use the full beat* undoes it.
 * **Tunes it.** Pitch is tracked (pYIN) and every note is moved onto the nearest note of the beat's
   key, or onto an out-of-key note the backing is playing right then. *Natural* keeps your slides and
   vibrato; *Hard* snaps to each note (the auto-tune effect). The pitch shifting is TD-PSOLA, so
-  timing and the voice's character stay.
+  timing and the voice's character stay. The tracker's slips (a few frames where it loses the voice,
+  or jumps an octave) are mended first, so a held line stays one smooth line instead of coming out
+  choppy, and every note change, even in *Hard*, glides over at least 30 ms.
 * **Cuts what's way off.** Notes too far off to fix (85+ cents, or 45+ cents when the note they'd
   snap to isn't in the chord), and stretches where the pitch never settles, are faded out; a phrase
   that's mostly off is muted. Everything cut is listed with its time and reason (click to hear it as

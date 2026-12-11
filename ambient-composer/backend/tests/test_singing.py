@@ -50,6 +50,32 @@ def test_way_off_and_unsteady_notes_are_cut_unless_the_backing_plays_them():
     assert n and all(x["cut"] for x in n)
 
 
+def test_tracker_slips_dont_chop_the_line():
+    """pYIN drops out for a few frames, or jumps an octave, on real voices. Those slips must not
+    become holes in the tuning or wrongly cut notes (the 'choppy' sound)."""
+    x = _sung([60, 62, 64, 65, 67, 65, 64, 62], detune=0.3, dur=0.6)
+    f0 = pitch.track(x, SR)["f0"]
+    rng = np.random.default_rng(3)
+    slipped = f0.copy()
+    for i in rng.choice(np.flatnonzero(~np.isnan(f0))[10:-10], 25, replace=False):
+        if rng.random() < 0.7:
+            slipped[i: i + rng.integers(1, 6)] = np.nan
+        else:
+            slipped[i: i + 3] *= 2
+    p = pitch.plan(slipped, 0, "major", hardness=0.9, strictness="gentle")
+    assert not any(n["cut"] for n in p["notes"]), p["notes"]
+    assert len(p["notes"]) <= 10  # still the eight notes, not dozens of fragments
+    y = pitch.apply_cut(pitch.psola(x, SR, slipped, p["correction"]), SR, p["cut"])
+    # no holes: inside the sung line the level never drops 6 dB below the input's
+    hop = SR // 100
+    m = len(x) // hop
+    lv = lambda s: 20 * np.log10(np.sqrt((s[: m * hop].reshape(m, hop) ** 2).mean(1)) + 1e-6)
+    assert ((lv(y) < lv(x) - 6)[5:-5]).sum() == 0
+    # and every note is still tuned
+    after = pitch.plan(pitch.track(y, SR)["f0"], 0, "major")["notes"]
+    assert all(abs(n["off_cents"]) <= 15 for n in after), after
+
+
 @pytest.fixture(scope="module")
 def song():
     inst, bpm = mtb.song("house", 100, 1)
