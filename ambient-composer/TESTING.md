@@ -47,6 +47,20 @@ to a loud passage measured 10.4 LU over a 6-s window.
 loudness. The establish → develop → deep ambient (30–40 min, sparser and darker) → return →
 fading resolution arc is visible, and loudness stays within roughly −13 to −20 LUFS.
 
+## Remix: full songs
+
+Automated (`tests/test_render_api.py::test_full_songs_remix`, the 7 test cues, 15 min):
+* every block is a whole song; within each round every song plays exactly once, never the same
+  song twice in a row, and rounds 2+ appear when the songs are shorter than the length;
+* each song's mix-in starts at its first note and its mix-out ends at its last (silence trimmed);
+* round 1's order is the best of all 5,040 orders by transition score (within 0.05);
+* the render matches the plan length with no clipping and no silent gaps;
+* moving a song in the plan keeps the new order and the songs whole.
+On the same cues the chosen order scored 2.86 against 2.19 for the average of 200 random orders
+(best random 2.68). Browser: the *Play* switch hides *Chopping* and the breakdown layer, the plan
+shows "Full song" / "Full song (again)" rows with no section or trim controls, no console errors,
+no sideways scroll at phone width.
+
 ## Defects found by testing and fixed
 
 1. **Fragmented arrangement** (121 blocks, a cut every ~15 s) → planning over multi-section

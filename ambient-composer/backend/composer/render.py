@@ -168,7 +168,8 @@ class Renderer:
         fade-out) would leave a dip between songs. Slide its window past near-silent
         edges, keeping its length. Only for phrases cut on both sides (no continuations,
         not the opening or the ending)."""
-        if self.plan.get("settings", {}).get("mode") != "remix" or b["kind"] not in ("original", "variation"):
+        if self.plan.get("settings", {}).get("mode") != "remix" or b["kind"] not in ("original", "variation") \
+                or b.get("full_song"):
             return b
         if i == 0 or i == len(self.blocks) - 1 or b.get("ending"):
             return b

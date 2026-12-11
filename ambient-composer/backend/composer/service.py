@@ -209,7 +209,8 @@ def generate_plan(pid: str, settings: dict | None = None) -> dict:
         s["use_ai_extension"] = False  # no provider configured: plain DSP
     if len([t for t in d["tracks"] if t["id"] not in s["excluded_tracks"]]) < 1:
         raise UserError("All recordings are excluded.")
-    pl = planner.Planner(an, info, s, [t["id"] for t in d["tracks"]])
+    bounds = _song_bounds(pid, [t["id"] for t in d["tracks"]]) if s.get("full_songs") else None
+    pl = planner.Planner(an, info, s, [t["id"] for t in d["tracks"]], song_bounds=bounds)
     plan = pl.build()
     plan["created"] = time.time()
     plan["id"] = uuid.uuid4().hex[:8]
@@ -220,6 +221,30 @@ def generate_plan(pid: str, settings: dict | None = None) -> dict:
         dd["plan_approved"] = False
     store.Project(pid).update(upd)
     return plan
+
+
+def _song_bounds(pid: str, tids: list[str]) -> dict:
+    """Where each song's music starts and ends: leading and trailing silence (more than
+    45 dB under the song's loud parts) is left out, so a mix never overlaps silence."""
+    from .audio_io import load_cached
+    p = store.Project(pid)
+    out = {}
+    for tid in tids:
+        try:
+            x = load_cached(p.cache(tid))
+        except Exception:  # noqa: BLE001 - no audio: the analysis length is used
+            continue
+        SR = audio_io.SR
+        h = SR // 20
+        n = len(x) // h
+        if n < 10:
+            continue
+        e = 10 * np.log10((x[: n * h].astype(np.float32) ** 2).reshape(n, h, -1).mean(axis=(1, 2)) + 1e-12)
+        on = np.flatnonzero(e > max(-75.0, np.percentile(e, 95) - 45))
+        if len(on):
+            out[tid] = (max(0.0, on[0] * h / SR - 0.05), min(len(x) / SR, (on[-1] + 1) * h / SR + 0.15))
+        del x
+    return out
 
 
 def edit_plan(pid: str, blocks: list[dict], fit: bool = False) -> dict:

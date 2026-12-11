@@ -228,7 +228,7 @@ function PlanOverview({ plan, draft, dirty, trackIndex, selected, onSelect }: {
       <div className="legend small">
         {Object.entries(KIND_COLOR).filter(([k]) => s.minutes_by_kind[k]).map(([k, c]) => (
           <span key={k}>
-            <i style={{ background: c }} /> {KIND_LABEL[k]} {s.minutes_by_kind[k].toFixed(1)} min
+            <i style={{ background: c }} /> {plan.settings.full_songs && k === "original" ? "Full songs" : KIND_LABEL[k]} {s.minutes_by_kind[k].toFixed(1)} min
           </span>
         ))}
         <span><i className="line target" /> target energy</span>
@@ -342,7 +342,7 @@ function BlockRow(props: {
         </div>
         <div className="block-info">
           <div className="block-title">
-            <span className="kind-tag" style={{ color: KIND_COLOR[b.kind] }}>{KIND_LABEL[b.kind]}</span>
+            <span className="kind-tag" style={{ color: KIND_COLOR[b.kind] }}>{b.full_song ? b.label : KIND_LABEL[b.kind]}</span>
             <span className="track-dot" style={{ background: trackColor(props.trackIndex(b.track_id)) }} />
             <b>{props.trackName(b.track_id)}</b>
             <span className="mono small">{fmtTime(b.src_start)}–{fmtTime(b.src_end)}</span>
@@ -354,6 +354,7 @@ function BlockRow(props: {
         </div>
         {!isBridge && (
           <div className="block-edit" onClick={(e) => e.stopPropagation()}>
+            {!b.full_song && <>
             <select
               className="select small"
               value={b.kind}
@@ -396,6 +397,7 @@ function BlockRow(props: {
                   onChange={(e) => update({ src_end: Number(e.target.value) })} aria-label="End (s)" /> s
               </label>
             ) : null}
+            </>}
             <span className="row tight">
               <button className="icon-btn" onClick={() => moveBy(-1)} aria-label="Move earlier">↑</button>
               <button className="icon-btn" onClick={() => moveBy(1)} aria-label="Move later">↓</button>

@@ -158,6 +158,17 @@ echo-outs where songs clash, and remixed reprises (filter sweeps); no time-stret
 an optional faint layer (−24 dB) in breakdowns. **Ambient**: longer passages joined by
 time-stretched atmospheric textures and bridges (now defaulting to the subtle intensity).
 
+**Full songs.** Set *Play* to *Full songs* and the Remix plays whole songs back to back, each one
+mixed into the next (beat-matched where the tempi allow, otherwise a filter blend, handoff or
+echo-out). The app picks the order with the best transitions (how each song's ending fits the next
+song's opening, plus a bonus where the beats can be matched). Every song plays once before any comes
+back; when the length asks for more, the next round plays them all again in a new order, never the
+same song twice in a row, and preferring transitions not heard yet. Silence at the start and end of
+each song is left out, so a mix never overlaps silence, and the mix starts at the incoming song's
+first note and finishes at the outgoing song's last, so nothing is cut. The plan ends on the song
+boundary closest to the chosen length, so the result can be a little over or under it. In the plan,
+songs can be moved or removed (they stay whole). *Follow my track order* plays them in your order.
+
 It runs entirely locally, with no paid API. AI services are optional plug-ins (see
 [AI providers](#ai-providers-research-and-integration)).
 

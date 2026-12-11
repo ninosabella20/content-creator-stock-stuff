@@ -144,6 +144,10 @@ export interface Block {
   stretch?: number;
   treatment?: string;
   coda?: boolean;
+  full_song?: boolean;
+  round?: number;
+  song_start?: number;
+  song_end?: number;
   label: string;
   description: string;
   transition_in: Transition;
@@ -170,6 +174,7 @@ export interface Settings {
   effects: { reverb: boolean; delay: boolean; spatial: boolean; textures: boolean };
   excluded_tracks: string[];
   respect_track_order: boolean;
+  full_songs?: boolean;
   use_ai_extension: boolean;
   seed: number;
 }

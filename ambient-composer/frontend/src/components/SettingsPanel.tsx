@@ -42,10 +42,18 @@ export function SettingsPanel({ settings: s, tracks, providers, onChange, onGene
           <Seg label="Melodic preservation" hint="How much recognisable melody stays" value={s.melodic_preservation}
             options={[["low", "Low"], ["medium", "Medium"], ["high", "High"]]} onChange={(v) => set("melodic_preservation", v)} />
         )}
-        <Seg label={remix ? "Chopping" : "Musical variation"}
+        {remix && (
+          <Seg label="Play" hint={s.full_songs
+            ? "Whole songs, each mixed into the next. Every song plays before any comes back; the app picks the order with the best transitions"
+            : "Phrases from the songs, chopped and blended"}
+            value={s.full_songs ? "full" : "chop"}
+            options={[["chop", "Mixed phrases"], ["full", "Full songs"]]}
+            onChange={(v) => set("full_songs", v === "full")} />
+        )}
+        {!(remix && s.full_songs) && <Seg label={remix ? "Chopping" : "Musical variation"}
           hint={remix ? "Low: longer phrases · High: shorter, more cuts and fewer repeats" : "How strongly repeats are avoided"}
           value={s.variation}
-          options={[["low", "Low"], ["medium", "Medium"], ["high", "High"]]} onChange={(v) => set("variation", v)} />
+          options={[["low", "Low"], ["medium", "Medium"], ["high", "High"]]} onChange={(v) => set("variation", v)} />}
         <Seg label="Transitions" hint="How passages hand over" value={s.transition_style}
           options={remix
             ? [["smooth", "Smooth mixes"], ["atmospheric", "Longer mixes"], ["blend", "Filter blends"]]
@@ -57,7 +65,9 @@ export function SettingsPanel({ settings: s, tracks, providers, onChange, onGene
           </div>
           <div className="checks">
             {(remix
-              ? ([["reverb", "A touch of room"], ["spatial", "Stereo width"], ["textures", "Faint ambient layer in breakdowns"]] as const)
+              ? (s.full_songs
+                ? ([["reverb", "A touch of room"], ["spatial", "Stereo width"]] as const)
+                : ([["reverb", "A touch of room"], ["spatial", "Stereo width"], ["textures", "Faint ambient layer in breakdowns"]] as const))
               : ([["reverb", "Reverb"], ["delay", "Delay"], ["spatial", "Spatial depth"], ["textures", "Sustained textures"]] as const)
             ).map(([k, l]) => (
               <label key={k} className="check">

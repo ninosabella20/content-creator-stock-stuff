@@ -40,6 +40,7 @@ DEFAULT_SETTINGS = {
     "effects": {"reverb": True, "delay": True, "spatial": True, "textures": True},
     "excluded_tracks": [],
     "respect_track_order": False,
+    "full_songs": False,                # remix: whole songs back to back (DJ set) instead of chopped phrases
     "use_ai_extension": False,
     "seed": 1,
 }
@@ -114,6 +115,7 @@ def merge_settings(s: dict | None) -> dict:
         out["mode"] = "remix"
     if out["mode"] == "remix":
         out["use_ai_extension"] = False  # AI extension only replaces ambient textures
+    out["full_songs"] = bool(out["full_songs"]) and out["mode"] == "remix"
     return out
 
 
@@ -146,8 +148,11 @@ def target_energy(acts: list[dict], t: float) -> float:
 
 class Planner:
     def __init__(self, analyses: list[dict], project_info: dict, settings: dict | None = None,
-                 track_order: list[str] | None = None, provider_caps: dict | None = None):
+                 track_order: list[str] | None = None, provider_caps: dict | None = None,
+                 song_bounds: dict | None = None):
         self.settings = merge_settings(settings)
+        # full songs: where each song's music starts and ends (silence trimmed), from the audio
+        self.song_bounds = song_bounds or {}
         excl = set(self.settings["excluded_tracks"])
         self.analyses = [a for a in analyses if a["track_id"] not in excl]
         if not self.analyses:
@@ -493,8 +498,158 @@ class Planner:
             return self._block(kind, sid, treatment=tr[(n - 1) % len(tr)])
         return self._block(kind, sid, d)
 
+    # --------------------------------------------------------- full songs
+    def _song_secs(self, tid: str) -> list[dict]:
+        a = next(x for x in self.all_analyses if x["track_id"] == tid)
+        return sorted(a["sections"], key=lambda x: x["index"])
+
+    def _song_span(self, tid: str) -> tuple[float, float]:
+        a = next(x for x in self.all_analyses if x["track_id"] == tid)
+        lo, hi = self.song_bounds.get(tid) or (0.0, a["duration"])
+        lo, hi = max(0.0, float(lo)), min(float(a["duration"]), float(hi))
+        if hi - lo < 8:
+            lo, hi = 0.0, float(a["duration"])
+        return round(lo, 3), round(hi, 3)
+
+    def _song_link(self, a: str, b: str) -> float:
+        """How well song ``a``'s ending runs into song ``b``'s opening (higher is better)."""
+        sa, sb = self._song_secs(a), self._song_secs(b)
+        if not sa or not sb:
+            return 0.5
+        pair = self.compat.pair(sa[-1]["id"], sb[0]["id"])
+        sc = float(pair.get("score", 0.5))
+        ta, tb = self.tempo.get(a, {}), self.tempo.get(b, {})
+        if ta.get("pulsed") and tb.get("pulsed") and ta.get("bpm") and tb.get("bpm"):
+            r = min((ta["bpm"] / (tb["bpm"] * m) for m in (0.5, 1, 2)), key=lambda x: abs(math.log(x)))
+            if abs(r - 1) <= MAX_TEMPO_NUDGE:
+                sc += 0.15 * (1 - abs(r - 1) / MAX_TEMPO_NUDGE)  # beat-matchable: a real DJ mix
+        return sc
+
+    def _song_order(self, songs: list[str], after: str | None, heard: set | None = None) -> list[str]:
+        """Order ``songs`` for the best run of transitions (starting after ``after``, which
+        must not come straight back). Greedy paths from every start, then improved by moving
+        single songs while that helps. Transitions already ``heard`` count a little less, so
+        a later round isn't the same set again."""
+        if len(songs) <= 1:
+            return list(songs)
+        heard = heard or set()
+        link = {(a, b): self._song_link(a, b) - (0.12 if (a, b) in heard else 0.0)
+                for a in songs + ([after] if after else []) for b in songs if a != b}
+
+        def value(order):
+            v = sum(link[(x, y)] for x, y in zip(order, order[1:]))
+            return v + (link[(after, order[0])] if after else 0.0)
+
+        starts = [x for x in songs if x != after] or list(songs)
+        best = None
+        for s0 in starts:
+            order, left = [s0], set(songs) - {s0}
+            while left:
+                nxt = max(sorted(left), key=lambda y: link[(order[-1], y)])
+                order.append(nxt)
+                left.discard(nxt)
+            if best is None or value(order) > value(best):
+                best = order
+        improved = True
+        while improved:
+            improved = False
+            for i in range(len(best)):
+                for j in range(len(best)):
+                    if i == j:
+                        continue
+                    cand = best[:i] + best[i + 1:]
+                    cand.insert(j, best[i])
+                    if after and cand[0] == after:
+                        continue
+                    if value(cand) > value(best) + 1e-9:
+                        best, improved = cand, True
+        return best
+
+    def _song_block(self, tid: str, rnd: int, lo: float | None = None, hi: float | None = None) -> dict:
+        secs = self._song_secs(tid)
+        if lo is None or hi is None:
+            lo, hi = self._song_span(tid)
+        info = [self.info.get(x["id"], {}) for x in secs]
+        dur = sum(x["duration"] for x in secs) or 1.0
+        energy = sum(i.get("energy", 0.5) * x["duration"] for i, x in zip(info, secs)) / dur
+        return {"id": uuid.uuid4().hex[:10], "kind": "original", "full_song": True, "round": rnd,
+                "track_id": tid, "section_id": secs[0]["id"], "section_ids": [x["id"] for x in secs],
+                "last_section_id": secs[-1]["id"], "passage_id": f"song:{tid}",
+                "song_start": lo, "song_end": hi, "src_start": lo, "src_end": hi,
+                "role": "theme", "theme_id": None, "energy": round(float(energy), 3),
+                "ends_decaying": bool(secs[-1].get("ends_decaying")),
+                "duration": round(hi - lo, 3), "base_duration": round(hi - lo, 3), "rate": 1.0,
+                "why": {"full_song": "played in full" if rnd == 1 else "every song has played: this one comes back"}}
+
+    def _build_full_songs(self) -> dict:
+        """Whole songs back to back, each mixed into the next. Every song plays once (in the
+        order with the best transitions) before any comes back; then the next round starts."""
+        songs = [a["track_id"] for a in self.analyses]
+        if self.settings.get("respect_track_order"):
+            songs = [t for t in self.track_order if t in songs]
+        D = self.D
+        blocks: list[dict] = []
+        t, rnd, last = 0.0, 0, None
+        heard: set = set()
+        while t < D and rnd < 50:
+            rnd += 1
+            order = songs if self.settings.get("respect_track_order") else self._song_order(songs, last, heard)
+            for tid in order:
+                lo, hi = self._song_span(tid)
+                d = hi - lo - (6.0 if blocks else 0.0)  # about one mix of overlap
+                # stop at the song boundary closest to the requested length
+                if blocks and t + d - D > D - t:
+                    t = D
+                    break
+                blocks.append(self._song_block(tid, rnd))
+                if last:
+                    heard.add((last, tid))
+                t += d
+                last = tid
+                if t >= D:
+                    break
+        return self._finish_full_songs(blocks)
+
+    def _finish_full_songs(self, blocks: list[dict]) -> dict:
+        """Transitions, then each song's window set so the mix overlaps the real start and
+        end of the songs (the incoming song starts from its first note, the outgoing one
+        plays to its last), and nothing in between is cut."""
+        plan = self.finalize(blocks)
+        for _ in range(3):
+            out = plan["blocks"]
+            for i, b in enumerate(out):
+                rate = float(b.get("rate", 1.0) or 1.0)
+                lin = out[i]["transition_in"]["duration"] if i else 0.0
+                lout = out[i + 1]["transition_in"]["duration"] if i + 1 < len(out) else 0.0
+                lo, hi = b["song_start"], b["song_end"]
+                b["src_start"] = round(lo + lin / 2 * rate, 3)
+                b["src_end"] = round(max(b["src_start"] + 4, hi - lout / 2 * rate), 3)
+                b["base_duration"] = round(b["src_end"] - b["src_start"], 3)
+                b["duration"] = round(b["base_duration"] / rate, 3)
+            plan = self.finalize(out, insert_bridges=False)
+        out = plan["blocks"]
+        last = out[-1]
+        last["transition_out"]["duration"] = round(min(last["duration"] * 0.5, 3.0 if last.get("ends_decaying") else 5.0), 2)
+        rounds = sorted({b["round"] for b in out})
+        acts = []
+        for r in rounds:
+            rb = [b for b in out if b["round"] == r]
+            e = float(np.mean([b["energy"] for b in rb]))
+            acts.append({"kind": f"round{r}", "name": "Every song" if r == 1 else f"Round {r}",
+                         "start": rb[0]["start"], "end": round(rb[-1]["start"] + rb[-1]["duration"], 3),
+                         "energy": [round(e, 3), round(e, 3)]})
+        for b in out:
+            b["act"] = next(a["name"] for a in acts if a["kind"] == f"round{b['round']}")
+            b["target_energy"] = b["energy"]  # levels follow the songs, not an arc
+        plan["acts"] = acts
+        plan["target_duration"] = plan["total_duration"]
+        plan["requested_duration"] = self.D
+        return plan
+
     # -------------------------------------------------------------- build
     def build(self) -> dict:
+        if self.remix and self.settings.get("full_songs"):
+            return self._build_full_songs()
         st = self._new_state()
         blocks: list[dict] = []
         t = 0.0
@@ -787,7 +942,7 @@ class Planner:
                 p["reverb_wet"], p["reverb_decay"] = (0.1 if kind == "variation" else 0.05), 2.2
             if fx.get("spatial"):
                 p["width"] = 1.05
-            if fx.get("textures") and kind in ("original", "variation") and \
+            if fx.get("textures") and kind in ("original", "variation") and not b.get("full_song") and \
                     act_at(self.acts, b.get("start", 0) + b["duration"] / 2)["kind"] in ("ambient", "nocturne"):
                 p["bed_db"] = -24.0  # a faint sustained layer under the breakdown only
             if kind == "variation":
@@ -840,6 +995,12 @@ class Planner:
         span = f"{fmt_time(b['src_start'])}–{fmt_time(b['src_end'])}"
         th = next((x["name"] for x in self.themes if x["id"] == b.get("theme_id")), None)
         role = b.get("role") or ""
+        if b.get("full_song"):
+            rate = b.get("rate", 1.0)
+            nudge = f" · tempo {(rate - 1) * 100:+.1f} %" if abs(rate - 1) > 0.002 else ""
+            whole = f"{fmt_time(b['song_start'])}–{fmt_time(b['song_end'])}"
+            return ("Full song" if b.get("round", 1) == 1 else "Full song (again)",
+                    f"The whole song ({whole}), mixed in and out{nudge}")
         if kind == "original":
             return ("Original passage", f"Original {role} {span}" + (f" · {th}" if th else ""))
         if kind == "extended":
@@ -903,7 +1064,9 @@ class Planner:
             warnings.append(
                 f"The included recordings contain {fmt_time(self.source_seconds)} of music for a "
                 f"{fmt_time(total)} composition (×{ratio:.1f}). "
-                + ("Phrases will come back fairly often (as remixed reprises and loops); "
+                + ("Every song plays once per round, so they come back many times; "
+                   if self.settings.get("full_songs") else
+                   "Phrases will come back fairly often (as remixed reprises and loops); "
                    if self.remix else "Much of the length comes from time-stretched textures and varied reprises; ")
                 + "more source material gives more variety.")
         orig_share = (by_kind.get("original", 0) + by_kind.get("extended", 0)) / max(1, total)
@@ -935,6 +1098,24 @@ def rebuild(plan_blocks: list[dict], analyses: list[dict], project_info: dict, s
     sections, re-select transitions/bridges, recompute the timeline."""
     pl = Planner(analyses, project_info, {**settings, "excluded_tracks": []}, track_order)
     pl.sections = {s["id"]: s for a in analyses for s in a["sections"]}
+    if pl.settings.get("full_songs"):
+        # full songs: the user's order (moves / removals) is kept; songs stay whole
+        known = {a["track_id"] for a in analyses}
+        seen: set[str] = set()
+        rnd = 1
+        songs = []
+        for b in plan_blocks:
+            tid = b.get("track_id")
+            if b.get("kind") == "bridge" or tid not in known:
+                continue
+            if tid in seen:
+                rnd, seen = rnd + 1, set()
+            seen.add(tid)
+            songs.append(pl._song_block(tid, rnd, b.get("song_start"), b.get("song_end")))
+            songs[-1]["id"] = b.get("id") or songs[-1]["id"]
+        if not songs:
+            raise ValueError("The plan is empty.")
+        return pl._finish_full_songs(songs)
     clean = []
     for b in plan_blocks:
         if b.get("kind") == "bridge":

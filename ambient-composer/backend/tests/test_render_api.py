@@ -134,3 +134,52 @@ def test_remix_with_twenty_songs(data_dir, tmp_path):
     proj = c.get(f"/api/projects/{pid}").json()
     assert proj["renders"][0]["qa"]["clipped_samples"] == 0
     print(f"20 songs: analysis {t_an:.0f}s, plan {t_plan:.1f}s, 15-min render {t_render:.0f}s, {len(used)} songs used")
+
+
+def test_full_songs_remix(analysed, tmp_path):
+    """Full songs: whole songs mixed one into the next, ordered for the best transitions; every
+    song plays before any comes back; the render overlaps the songs' real starts and ends."""
+    import itertools
+    analyses, info, caches = analysed
+    lens = {a["track_id"]: a["duration"] for a in analyses}
+    pl = planner.Planner(analyses, info, {"duration_min": 15, "mode": "remix", "full_songs": True})
+    plan = pl.build()
+    bs = plan["blocks"]
+    assert all(b.get("full_song") and b["kind"] == "original" for b in bs)
+    assert [b["label"] for b in bs if b["round"] == 1] == ["Full song"] * len(analyses)
+    assert all(b["label"] == "Full song (again)" for b in bs if b["round"] > 1)
+    order = [b["track_id"] for b in bs]
+    n = len(analyses)
+    # no song comes back until every song has played, and never twice in a row
+    for k in range(0, len(order), n):
+        assert len(set(order[k:k + n])) == len(order[k:k + n])
+    assert all(a != b for a, b in zip(order, order[1:]))
+    if sum(lens.values()) < 800:
+        assert len(order) > n and {b["round"] for b in bs} >= {1, 2}
+    # the whole song is heard: the mix-in starts at the song's first note, the mix-out ends at its last
+    for i, b in enumerate(bs):
+        rate = b["rate"]
+        lin = b["transition_in"]["duration"] if i else 0.0
+        lout = bs[i + 1]["transition_in"]["duration"] if i + 1 < len(bs) else 0.0
+        assert abs(b["src_start"] - lin / 2 * rate - b["song_start"]) < 0.01
+        assert abs(b["src_end"] + lout / 2 * rate - b["song_end"]) < 0.01
+        assert b["song_end"] - b["song_start"] > 0.9 * lens[b["track_id"]] - 3
+    # the first round's order is the best (or as good as the best) of all orders by transition
+    first = order[:n]
+    val = lambda o: sum(pl._song_link(x, y) for x, y in zip(o, o[1:]))
+    if n <= 7:
+        best = max(val(list(p)) for p in itertools.permutations(first))
+        assert val(first) >= best - 0.05, (val(first), best)
+    assert plan["target_duration"] == plan["total_duration"] and abs(plan["total_duration"] - 900) < 300
+    # it renders to the planned length with no silent gaps
+    r = render.Renderer(caches, plan, analyses)
+    r.render(tmp_path / "pre.wav")
+    mi = render.master(tmp_path / "pre.wav", tmp_path / "c.wav", tmp_path / "c.mp3")
+    qa = render.qa_report(plan, mi, tmp_path / "c.wav", tmp_path / "c.mp3")
+    assert qa["clipped_samples"] == 0 and qa["silence_gaps"] == 0, qa
+    assert abs(sf.info(str(tmp_path / "c.wav")).duration - plan["total_duration"]) < 0.05
+    # editing keeps the songs whole and in the user's order
+    moved = [bs[1], bs[0]] + bs[2:]
+    re = planner.rebuild(moved, analyses, info, plan["settings"])
+    assert [b["track_id"] for b in re["blocks"]] == [b["track_id"] for b in moved]
+    assert all(b["full_song"] for b in re["blocks"])
