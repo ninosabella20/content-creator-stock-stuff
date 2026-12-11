@@ -1002,6 +1002,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-10": {
+      "date": "2026-12-10",
+      "status": "published",
+      "run_id": "48741073077",
+      "updated_at": "2026-12-11T08:13:19+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 550.853,
+      "words": 1464,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/broadcom-avgo-stock-q4-earnings-232300809.html",
+        "https://finance.yahoo.com/technology/articles/t-ceo-says-elon-musk-003007704.html",
+        "https://finance.yahoo.com/markets/stocks/articles/musk-says-tesla-worth-1-014704996.html",
+        "https://finance.yahoo.com/markets/stocks/articles/costco-wholesale-corp-cost-q1-232038264.html",
+        "https://finance.yahoo.com/markets/stocks/articles/bofa-citi-forecast-10-drop-202058760.html",
+        "https://finance.yahoo.com/healthcare/articles/johnson-johnson-receives-fda-approval-215500968.html",
+        "https://finance.yahoo.com/markets/stocks/articles/caterpillar-shares-fall-nscale-ramps-194940888.html",
+        "https://finance.yahoo.com/markets/stocks/articles/newmont-stock-down-6-2-042626710.html",
+        "https://finance.yahoo.com/energy/articles/chevron-plans-spend-19-5-124706765.html",
+        "https://finance.yahoo.com/energy/articles/long-term-nuclear-contracts-change-171330233.html",
+        "https://finance.yahoo.com/real-estate/articles/realty-income-targets-10b-investments-145700976.html"
+      ],
+      "produced_at": "2026-12-11T08:13:10+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "fHOagRqF0bw",
+        "url": "https://youtu.be/fHOagRqF0bw",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "10 Dec 2026: S&P 500 Tumbles 2.93 Percent Amid AI Financing Jitters",
+        "description": "US equities suffered a severe broad-based rout on Thursday as AI infrastructure financing concerns and export control anxieties collided with hawkish rate realities, driving the S&P 500 down 2.93 percent.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:10 Market Overview\n00:46 Information Technology: Broadcom Inc.\n01:34 Communication Services: AT&T Inc.\n02:15 Consumer Discretionary: Tesla, Inc.\n02:56 Consumer Staples: Costco Wholesale Corporation\n03:39 Financials: Bank of America Corporation\n04:11 Health Care: Johnson & Johnson\n04:48 Industrials: Caterpillar Inc.\n05:29 Materials: Newmont Corporation\n06:03 Energy: Chevron Corporation\n06:43 Utilities: Constellation Energy Corporation\n07:20 Real Estate: Realty Income Corporation\n07:58 Geopolitical Intelligence\n08:42 The Takeaway\n\nSources\n• Information Technology: Broadcom Inc. (AVGO): Broadcom reports record Q4 revenue of $35.4B and raises 2027 AI outlook to $125B [Simply Wall St., 2026-12-10] https://finance.yahoo.com/markets/stocks/articles/broadcom-avgo-stock-q4-earnings-232300809.html\n• Communication Services: AT&T Inc. (T): AT&T Bets on Fiber Network to Counter Aggressive SpaceX Starlink Competition [Benzinga, 2026-12-11] https://finance.yahoo.com/technology/articles/t-ceo-says-elon-musk-003007704.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla Shares Drop 15% Following Termination of SpaceX Merger Talks [TIKR, 2026-12-11] https://finance.yahoo.com/markets/stocks/articles/musk-says-tesla-worth-1-014704996.html\n• Consumer Staples: Costco Wholesale Corporation (COST): Costco Delivers 12.7% Sales Growth in Q1 and Reinvests $305M Tariff Refund into Price Cuts [GuruFocus.com, 2026-12-10] https://finance.yahoo.com/markets/stocks/articles/costco-wholesale-corp-cost-q1-232038264.html\n• Financials: Bank of America Corporation (BAC): Bank of America and Citi Forecast 10% Drop in Fourth-Quarter Investment Banking Fees [American Banker, 2026-12-10] https://finance.yahoo.com/markets/stocks/articles/bofa-citi-forecast-10-drop-202058760.html\n• Health Care: Johnson & Johnson (JNJ): FDA Approves Johnson & Johnson's TALVEY and DARZALEX FASPRO Combination for Multiple Myeloma [PR Newswire, 2026-12-10] https://finance.yahoo.com/healthcare/articles/johnson-johnson-receives-fda-approval-215500968.html\n• Industrials: Caterpillar Inc. (CAT): Caterpillar Falls Over 7% on Nscale Monarch Data Center Ramp-Down [MT Newswires, 2026-12-10] https://finance.yahoo.com/markets/stocks/articles/caterpillar-shares-fall-nscale-ramps-194940888.html\n• Materials: Newmont Corporation (NEM): Newmont Shares Decline as Management Signals Unit Cost and Production Headwinds [Simply Wall St., 2026-12-11] https://finance.yahoo.com/markets/stocks/articles/newmont-stock-down-6-2-042626710.html\n• Energy: Chevron Corporation (CVX): Chevron Sets 2027 Capital Budget at Up to $19.5B, Tilting Spending Overseas [24/7 Wall St., 2026-12-10] https://finance.yahoo.com/energy/articles/chevron-plans-spend-19-5-124706765.html\n• Utilities: Constellation Energy Corporation (CEG): Constellation Energy Lifts 2026 Guidance on Amazon and Google Nuclear Deals [Simply Wall St., 2026-12-10] https://finance.yahoo.com/energy/articles/long-term-nuclear-contracts-change-171330233.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-10",
+        "date": "2026-12-10",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-10/market-brief-daily-2026-12-10.mp3",
+        "mp3_bytes": 8950761,
+        "duration": 551
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
