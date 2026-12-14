@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 import time
 
-from . import album, audio_io, beats, jobs, providers, service, singing, store, tagging, vocal_remover
+from . import album, audio_io, beats, cleanup, jobs, providers, service, singing, store, tagging, vocal_remover
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -553,6 +553,83 @@ def beat_to_remix(bid: str, vid: str, body: dict = Body(...)):
     finally:
         Path(tmp).unlink(missing_ok=True)
     return {"project_id": pid}
+
+
+# -------------------------------------------------------------- clean up
+def _clean(cid: str) -> dict:
+    try:
+        return cleanup.view(cid)
+    except KeyError:
+        raise HTTPException(404, "Unknown song")
+
+
+@app.get("/api/cleanup")
+def cleanup_list():
+    return {"songs": cleanup.list_songs(), "strengths": list(cleanup.STRENGTHS)}
+
+
+@app.post("/api/cleanup")
+def cleanup_upload(files: list[UploadFile] = File(...), kind: str = Form("song"), strength: str = Form("medium")):
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    results = []
+    for f in files:
+        tmp = _save_upload(f)
+        try:
+            results.append({"ok": True, "song": cleanup.add_song(f.filename or "song", tmp, kind, strength)})
+        except (cleanup.UserError, jobs.JobError) as e:
+            results.append({"ok": False, "filename": f.filename, "error": str(e)})
+        finally:
+            tmp.unlink(missing_ok=True)
+    return {"results": results, "songs": cleanup.list_songs()}
+
+
+@app.get("/api/cleanup/{cid}")
+def cleanup_get(cid: str):
+    return _clean(cid)
+
+
+@app.patch("/api/cleanup/{cid}")
+def cleanup_patch(cid: str, body: dict = Body(...)):
+    _clean(cid)
+    cleanup.rename(cid, str(body.get("name") or ""))
+    return _clean(cid)
+
+
+@app.delete("/api/cleanup/{cid}")
+def cleanup_delete(cid: str):
+    _clean(cid)
+    cleanup.delete(cid)
+    return {"ok": True}
+
+
+@app.post("/api/cleanup/{cid}/clean")
+def cleanup_redo(cid: str, body: dict = Body(default={})):
+    _clean(cid)
+    cleanup.start(cid, body.get("strength"), body.get("kind"))
+    return _clean(cid)
+
+
+@app.get("/api/cleanup/{cid}/files/{stem}.{ext}")
+def cleanup_file(cid: str, stem: str, ext: str):
+    _clean(cid)
+    try:
+        f = cleanup.file(cid, stem, ext)
+    except KeyError:
+        raise HTTPException(404, "Not ready")
+    return FileResponse(f, media_type={"mp3": "audio/mpeg", "json": "application/json", "flac": "audio/flac"}[ext],
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/cleanup/{cid}/download.{fmt}")
+def cleanup_download(cid: str, fmt: str):
+    _clean(cid)
+    if fmt not in ("mp3", "wav", "flac"):
+        raise HTTPException(404, "Use .mp3, .wav or .flac")
+    try:
+        f, name = cleanup.export(cid, fmt)
+    except KeyError:
+        raise HTTPException(404, "Not ready")
+    return FileResponse(f, media_type={"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac"}[fmt], filename=name)
 
 
 # -------------------------------------------------------------- vocal remover

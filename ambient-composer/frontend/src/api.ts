@@ -1,4 +1,4 @@
-import type { AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { CleanKind, CleanSong, CleanStrength, AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -171,6 +171,25 @@ export const vocalsApi = {
   stemUrl: (id: string, stem: SongStem, ext: "mp3" | "json", v: number) => `${V(id)}/stems/${stem}.${ext}?v=${Math.round(v)}`,
   downloadUrl: (id: string, stem: SongStem, fmt: string, v: number) => `${V(id)}/download/${stem}.${fmt}?v=${Math.round(v)}`,
   coverUrl: (id: string, v: number) => `${V(id)}/cover.jpg?v=${Math.round(v)}`,
+};
+
+const C = (id: string) => `/api/cleanup/${id}`;
+
+export const cleanApi = {
+  list: () => req<{ songs: CleanSong[] }>("GET", "/api/cleanup"),
+  upload: (files: File[], kind: CleanKind, strength: CleanStrength) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f));
+    fd.append("kind", kind);
+    fd.append("strength", strength);
+    return req<{ results: { ok: boolean; filename?: string; error?: string }[]; songs: CleanSong[] }>("POST", "/api/cleanup", fd);
+  },
+  get: (id: string) => req<CleanSong>("GET", C(id)),
+  rename: (id: string, name: string) => req<CleanSong>("PATCH", C(id), { name }),
+  remove: (id: string) => req<{ ok: boolean }>("DELETE", C(id)),
+  redo: (id: string, body: { strength?: CleanStrength; kind?: CleanKind }) => req<CleanSong>("POST", `${C(id)}/clean`, body),
+  fileUrl: (id: string, stem: "original" | "cleaned", ext: "mp3" | "json", v: number) => `${C(id)}/files/${stem}.${ext}?v=${Math.round(v)}`,
+  downloadUrl: (id: string, fmt: string, v: number) => `${C(id)}/download.${fmt}?v=${Math.round(v)}`,
 };
 
 export const urls = {

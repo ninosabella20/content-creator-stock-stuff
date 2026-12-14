@@ -1,0 +1,163 @@
+"""Clean Up: vocal faults (cracks, dropouts, clicks, warble) are repaired and the music is untouched."""
+import time
+
+import numpy as np
+
+import make_test_beats as mtb
+from composer import audio_io, cleanup, pitch, separation, vocal_repair
+
+SR = audio_io.SR
+NOTES = [57, 60, 62, 64, 62, 60, 59, 57, 60, 64]
+NOTE, GAP = 0.7, 0.15
+CRACKS = [(3.0, 0.08, 4), (5.6, 0.12, 7)]   # start, length, semitones the voice jumps
+DROPS = [(2.3, 0.04), (4.5, 0.03), (7.1, 0.05)]
+CLICKS = [0.5, 3.9, 6.3, 8.0]
+
+
+def _voice(faults: bool):
+    curve, env = [], []
+    for m in NOTES:
+        t = np.arange(int(NOTE * SR)) / SR
+        curve.append(m + 0.3 * np.sin(2 * np.pi * 5.5 * t) * np.clip(t / 0.25, 0, 1))
+        env.append(np.minimum(1, t / 0.03) * np.minimum(1, (NOTE - t) / 0.05))
+        curve.append(np.full(int(GAP * SR), m))
+        env.append(np.zeros(int(GAP * SR)))
+    curve, env = np.concatenate(curve), np.concatenate(env)
+    if faults:
+        for t0, L, st in CRACKS:
+            curve[int(t0 * SR):int((t0 + L) * SR)] += st
+    x = (mtb._voice(curve, seed=1, breath=0.03) * env).astype(np.float32)
+    if faults:
+        for t0, L in DROPS:
+            x[int(t0 * SR):int((t0 + L) * SR)] = 0
+        for t0 in CLICKS:
+            a = int(t0 * SR)
+            x[a:a + 30] += np.random.default_rng(int(t0 * 10)).uniform(-0.5, 0.5, 30).astype(np.float32)
+    return np.stack([x, 0.95 * x], 1)
+
+
+def _note_at(t):
+    return NOTES[int(t // (NOTE + GAP))]
+
+
+def _lv(x, t0, t1):
+    a, b = int(t0 * SR), int(t1 * SR)
+    return 10 * np.log10(np.mean(x[a:b, 0].astype(np.float64) ** 2) + 1e-12)
+
+
+def test_planted_faults_are_repaired():
+    x = _voice(True)
+    y, rep = vocal_repair.repair(x, "medium")
+    assert y.shape == x.shape
+    kinds = rep["counts"]
+    assert kinds == {"crack": 2, "dropout": 3, "click": 4}, rep["events"]
+    # dropouts: the hole is filled to the level of the voice around it
+    for t0, L in DROPS:
+        around = (_lv(y, t0 - 0.05, t0) + _lv(y, t0 + L, t0 + L + 0.05)) / 2
+        assert _lv(x, t0, t0 + L) < around - 40
+        assert _lv(y, t0 + 0.005, t0 + L - 0.005) > around - 6, (t0, _lv(y, t0, t0 + L), around)
+    # cracks: the pitch is back on the note
+    f0 = pitch.track(y[:, 0], SR)["f0"]
+    for t0, L, st in CRACKS:
+        seg = f0[int(t0 * 100) + 1:int((t0 + L) * 100) - 1]
+        sung = np.nanmedian(pitch.hz_to_midi(seg))
+        assert abs(sung - _note_at(t0)) < 0.6, (t0, sung)
+    # clicks: their crackle is gone (> 12 dB down), the voice around them is not
+    from scipy import signal
+    sos = signal.butter(4, 3000, "high", fs=SR, output="sos")
+    hx, hy = signal.sosfiltfilt(sos, x[:, 0]), signal.sosfiltfilt(sos, y[:, 0])
+    for t0 in CLICKS:
+        a = int(t0 * SR)
+        assert np.abs(hy[a:a + 30]).max() < np.abs(hx[a:a + 30]).max() / 4
+
+
+def test_a_clean_voice_is_left_alone():
+    x = _voice(False)
+    for strength in ("light", "medium", "strong"):
+        y, rep = vocal_repair.repair(x, strength)
+        assert rep["counts"] == {"crack": 0, "dropout": 0, "click": 0}, (strength, rep["events"])
+        d = 20 * np.log10(np.sqrt(np.mean((y - x) ** 2)) / np.sqrt(np.mean(x ** 2)) + 1e-12)
+        assert d < -20, (strength, d)
+    # unshifted stretches come out of the pitch shifter sample for sample
+    f0 = vocal_repair.bridge(pitch.track(x[:, 0], SR)["f0"])
+    c = np.zeros(len(f0))
+    c[100:140] = 1.5
+    y = pitch.psola(x[:, 0].astype(np.float64), SR, f0, c, mend=False)
+    assert np.abs(y[int(2.5 * SR):int(4.0 * SR)] - x[int(2.5 * SR):int(4.0 * SR), 0]).max() < 1e-5
+
+
+def test_warble_is_smoothed_but_vibrato_kept():
+    # hard auto-tune: the pitch snaps 2 semitones every 150 ms
+    t = np.arange(int(2.0 * SR)) / SR
+    steps = 60 + 2 * (np.floor(t / 0.15) % 2)
+    vib = 60 + 0.4 * np.sin(2 * np.pi * 5.5 * t)
+    p = vocal_repair.STRENGTHS["medium"]
+    for curve, want in ((steps, True), (vib, False)):
+        x = mtb._voice(curve).astype(np.float32)
+        f0 = pitch.track(x, SR)["f0"]
+        corr, _, secs = vocal_repair.pitch_plan(f0, p)
+        assert (secs > 0.5) == want, (want, secs)
+
+
+def _wait(c, cid, limit=300):
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        s = c.get(f"/api/cleanup/{cid}").json()
+        if s["status"] in ("done", "error"):
+            return s
+        time.sleep(0.3)
+    raise TimeoutError
+
+
+def test_api_flow_keeps_the_music(data_dir, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from composer.api import app
+    voc = _voice(True)
+    inst, _ = mtb.song("house", len(voc) / SR + 0.5, 3)
+    inst = (inst[: len(voc)] * 0.6).astype(np.float32)
+    mix = inst + voc
+    calls = []
+
+    def fake_separate(x, quality="best", progress=None):
+        calls.append(len(x))
+        v = voc[: len(x)]
+        return x - v, v  # like the real engines: the two stems add up to the mix exactly
+    monkeypatch.setattr(separation, "separate", fake_separate)
+    monkeypatch.setattr(separation, "engine_installed", lambda q: True)
+    f = tmp_path / "song.flac"
+    audio_io.encode_audio(mix, f, "flac")
+    c = TestClient(app)
+    r = c.post("/api/cleanup", files=[("files", ("My Song.flac", f.read_bytes()))], data={"strength": "medium"}).json()
+    assert r["results"][0]["ok"]
+    cid = r["results"][0]["song"]["id"]
+    s = _wait(c, cid)
+    assert s["status"] == "done", s
+    assert s["report"]["counts"] == {"crack": 2, "dropout": 3, "click": 4}
+    orig = audio_io.decode(cleanup.file(cid, "original", "flac"))
+    out = audio_io.decode(cleanup.file(cid, "cleaned", "flac"))
+    assert out.shape == orig.shape
+    fixed, _ = vocal_repair.repair(orig - (orig - voc[: len(orig)]), "medium")
+    # the music is exactly the original's: cleaned song minus the repaired vocal = the instrumental
+    music = out - fixed
+    assert np.abs(music - (orig - voc[: len(orig)])).max() < 2e-4
+    # and away from the fixes the song is the original (24-bit FLAC rounding only)
+    quiet = np.ones(len(orig), bool)
+    for e in s["report"]["events"]:
+        quiet[max(0, int((e["time"] - 0.1) * SR)):int((e["end"] + 0.1) * SR)] = False
+    assert np.abs(out[quiet] - orig[quiet]).max() < 0.02
+    # a new strength reuses the vocal split
+    c.post(f"/api/cleanup/{cid}/clean", json={"strength": "strong"})
+    s = _wait(c, cid)
+    assert s["status"] == "done" and s["strength"] == "strong" and len(calls) == 1
+    for fmt in ("mp3", "wav", "flac"):
+        d = c.get(f"/api/cleanup/{cid}/download.{fmt}")
+        from urllib.parse import unquote
+        assert d.status_code == 200 and f"My Song (Cleaned).{fmt}" in unquote(d.headers["content-disposition"])
+    # a vocal on its own: no separation at all
+    g = tmp_path / "vocal.flac"
+    audio_io.encode_audio(voc, g, "flac")
+    r = c.post("/api/cleanup", files=[("files", ("vocal.flac", g.read_bytes()))], data={"kind": "vocals"}).json()
+    s = _wait(c, r["results"][0]["song"]["id"])
+    assert s["status"] == "done" and s["report"]["counts"]["dropout"] == 3 and len(calls) == 1
+    assert c.delete(f"/api/cleanup/{cid}").json()["ok"]
+    assert c.get(f"/api/cleanup/{cid}").status_code == 404

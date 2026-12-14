@@ -83,6 +83,17 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
             <button className="btn primary" onClick={() => go("#/vocals")}>Open Vocal Remover</button>
           </div>
         </div>
+        <div className="tool-card clean-tool">
+          <div className="tool-kicker">On this Mac</div>
+          <h2>Clean Up</h2>
+          <p className="muted">
+            Fix the vocal on a finished song: voice cracks, choppy dropouts, clicks, a jumpy auto-tune and harsh “s”
+            sounds. The music stays exactly as it is.
+          </p>
+          <div className="create">
+            <button className="btn primary" onClick={() => go("#/cleanup")}>Open Clean Up</button>
+          </div>
+        </div>
         <div className="tool-card album-tool">
           <div className="tool-kicker">Release</div>
           <h2>Distribution</h2>

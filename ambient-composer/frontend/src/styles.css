@@ -474,3 +474,11 @@ a { color: var(--accent); }
 .trim-panel select { width: auto; max-width: 100%; }
 .trim-toggle { white-space: nowrap; }
 .small-title { font-size: 14px; margin: 0; }
+
+/* Clean Up */
+.tool-card.clean-tool { background: linear-gradient(140deg, rgba(156, 207, 216, 0.12), rgba(196, 167, 231, 0.04) 60%, transparent); border-color: rgba(156, 207, 216, 0.3); }
+.clean-fixes { display: flex; flex-direction: column; gap: 2px; }
+.clean-fix { display: flex; gap: 10px; align-items: baseline; text-align: left; background: none; border: 0; color: inherit; padding: 5px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; min-width: 0; }
+.clean-fix:hover { background: rgba(255, 255, 255, 0.05); }
+.clean-fix .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (max-width: 600px) { .clean-fix { flex-wrap: wrap; gap: 2px 8px; } .clean-fix .muted { white-space: normal; flex-basis: 100%; } }

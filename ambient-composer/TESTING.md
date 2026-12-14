@@ -61,6 +61,27 @@ On the same cues the chosen order scored 2.86 against 2.19 for the average of 20
 shows "Full song" / "Full song (again)" rows with no section or trim controls, no console errors,
 no sideways scroll at phone width.
 
+## Clean Up
+
+Automated (`tests/test_cleanup.py`; synthetic 9-s vocal: 10 notes with vibrato and breath; planted
+2 pitch cracks (+3.5 and +7 semitones, 80–120 ms), 3 dropouts (30–50 ms of silence) and 4 clicks):
+* Medium finds exactly 2 cracks, 3 dropouts and 4 clicks; every gap is filled to within 6 dB of the
+  voice around it; the crack moments are back within 0.6 semitones of the note; click crackle is
+  more than 12 dB down.
+* The same voice without faults: no fixes at Light, Medium or Strong, and less than −20 dB of change.
+* A hard auto-tune that snaps 2 semitones every 150 ms is smoothed; a held note's 5.5-Hz vibrato is not.
+* Full flow through the API (separation replaced by known stems): the cleaned song minus the
+  repaired vocal is the original instrumental to within 2·10⁻⁴; away from the fixes the song is the
+  original; a new strength reuses the vocal split; MP3/WAV/FLAC downloads; *vocal only* skips the
+  split; delete works.
+* The pitch shifter now locks back onto the original voice wherever it isn't shifting (measured
+  −150 dB difference), which also makes the Singing Studio's tuning cleaner at its edges. All 10
+  Singing Studio tests still pass.
+* Browser: upload as *vocal only*, fix list, Before/After, MP3 download, redo at Strong, home card and
+  top bar, phone width with no sideways scroll, no console errors.
+* Not verified: real recordings (none available here) and the real separation engine in this flow
+  (the Vocal Remover's engine is tested on its own).
+
 ## Defects found by testing and fixed
 
 1. **Fragmented arrangement** (121 blocks, a cut every ~15 s) → planning over multi-section

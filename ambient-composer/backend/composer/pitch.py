@@ -212,11 +212,13 @@ def _frames_to_samples(arr: np.ndarray, n: int, sr: int) -> np.ndarray:
     return np.interp(np.arange(n), t, arr)
 
 
-def psola(x: np.ndarray, sr: int, f0: np.ndarray, semitones: np.ndarray) -> np.ndarray:
-    """Shift the pitch of mono ``x`` by ``semitones`` (per 10 ms frame) where ``f0`` is voiced."""
+def psola(x: np.ndarray, sr: int, f0: np.ndarray, semitones: np.ndarray, mend: bool = True) -> np.ndarray:
+    """Shift the pitch of mono ``x`` by ``semitones`` (per 10 ms frame) where ``f0`` is voiced.
+    ``mend=False`` keeps ``f0`` as given (for a voice that really did jump, e.g. a crack)."""
     from scipy import signal
     n = len(x)
-    f0 = clean(f0)
+    if mend:
+        f0 = clean(f0)
     voiced = ~np.isnan(f0)
     if not voiced.any() or not np.any(np.abs(semitones[voiced]) > 0.01):
         return x.copy()
@@ -250,6 +252,9 @@ def psola(x: np.ndarray, sr: int, f0: np.ndarray, semitones: np.ndarray) -> np.n
         if len(marks) < 3:
             continue
         # synthesis marks at the new period; each copies the nearest analysis grain
+        # the step to the next synthesis mark is the measured distance between the analysis marks
+        # there (not 1/f0), so with no shift every grain lands back exactly where it came from
+        # and the voice comes out unchanged, in phase with the original
         s = float(marks[0])
         while s < b:
             si = int(s)
@@ -261,7 +266,14 @@ def psola(x: np.ndarray, sr: int, f0: np.ndarray, semitones: np.ndarray) -> np.n
                 w = np.hanning(2 * T)
                 y[o0: o0 + 2 * T] += x[g0:g1] * w
                 wsum[o0: o0 + 2 * T] += w
-            s += T / max(0.5, ratio[min(si, n - 1)])
+            step = (marks[k + 1] - marks[k]) if k + 1 < len(marks) else (marks[k] - marks[k - 1])
+            r = ratio[min(si, n - 1)]
+            if abs(r - 1) < 1e-4:
+                # nothing to shift: lock back onto the voice (always moving forward)
+                nxt = float(marks[k] + max(1, step))
+                s = nxt if nxt > s else s + max(1, step)
+            else:
+                s += max(1.0, float(step)) / max(0.5, r)
     filled = wsum > 1e-3
     y[filled] /= np.maximum(wsum[filled], 0.6)
     # blend: shifted signal in voiced regions, original elsewhere, with 20 ms ramps (shorter ones

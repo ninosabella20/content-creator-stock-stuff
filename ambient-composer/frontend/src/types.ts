@@ -633,3 +633,41 @@ export interface SingSession {
   instrumental?: { tempo: number; key: string; beat: number };
 }
 export interface SingListItem { id: string; name: string; updated: number; inputs: SingSlot[]; done: boolean }
+
+export type CleanStrength = "light" | "medium" | "strong";
+export type CleanKind = "song" | "vocals";
+
+export interface CleanFix {
+  time: number;
+  end: number;
+  kind: "crack" | "dropout" | "click";
+  detail: string;
+}
+
+export interface CleanReport {
+  strength: CleanStrength;
+  events: CleanFix[];
+  counts: { crack: number; dropout: number; click: number };
+  smoothed_s: number;
+  deessed_s: number;
+  changed_db?: number | null;
+  level_note?: string;
+}
+
+export interface CleanSong {
+  id: string;
+  name: string;
+  filename: string;
+  created: number;
+  updated: number;
+  duration: number;
+  from_video: boolean;
+  kind: CleanKind;
+  strength: CleanStrength;
+  status: "queued" | "processing" | "done" | "error";
+  error: string | null;
+  report: CleanReport | null;
+  seconds: number | null;
+  cleaned: number | null;
+  job?: Job;
+}

@@ -233,7 +233,7 @@ function SongCard({ song, setSong, reload, go, speed }: { song: Song; setSong: (
             <div className="row small">
               Add to:
               <button className="btn small" onClick={async () => go(`#/p/${(await vocalsApi.toRemix(song.id, "instrumental")).project_id}/tracks`)}>New remix project</button>
-              {projects.filter((p) => p.tracks < 7).map((p) => (
+              {projects.filter((p) => p.tracks < 20).map((p) => (
                 <button key={p.id} className="btn ghost small" onClick={async () => go(`#/p/${(await vocalsApi.toRemix(song.id, "instrumental", p.id)).project_id}/tracks`)}>{p.name}</button>
               ))}
             </div>

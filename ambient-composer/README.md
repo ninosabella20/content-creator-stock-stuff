@@ -149,6 +149,36 @@ Best measured 19.2 dB / Fast 17.7 dB vocal SDR. Heavy reverb or wide backing voc
 traces. The RoFormer code (`roformer.py`) is a trimmed copy of ZFTurbo's MIT-licensed
 implementation; separation logic is in `separation.py`, storage/jobs in `vocal_remover.py`.
 
+## Clean Up
+
+Fixes the vocal on a finished song (or a vocal on its own) without changing the music. Drop a file,
+say whether it is **a full song** or **a vocal only**, and pick a strength.
+
+* **How the music stays untouched.** A full song is first split into vocal and music with the Vocal
+  Remover's engine (the two add back up to the original exactly). Only the vocal is repaired, and the
+  result is *original + (repaired vocal − vocal)*: wherever nothing was fixed, the song is the
+  original sample for sample, and the music is never processed.
+* **What it fixes** (each step only touches the moments it finds):
+  * *Voice cracks*: the pitch breaks away (a squeak, a flip) and snaps back within a fraction of a
+    second. Those moments are shifted back onto the note the voice was on (TD-PSOLA). Real note
+    changes and sung ornaments (which glide rather than snap) are left alone.
+  * *Choppy dropouts*: the voice cuts out for 10–80 ms mid-note (a bad export or edit). The hole is
+    filled by continuing the voice from both sides, lined up to its pitch periods. Sung stop
+    consonants fade more gradually and are not touched.
+  * *Clicks*: pops of a few milliseconds that stand far above the voice around them; their crackle
+    (above 3 kHz) is taken out.
+  * *Jumpy auto-tune*: at note changes, and wherever the pitch jitters faster than ~30 ms, the pitch
+    line is smoothed so notes glide. Held notes and their vibrato are left alone.
+  * *Harsh “s” sounds*: the band above 5.5 kHz is turned down (3–8 dB) only while it hisses louder than
+    its share of the voice.
+* **Strength**: *Light* (only obvious faults), *Medium* (default), *Strong* (smaller slips, more
+  smoothing). Redo at another strength without separating again.
+* The result shows every fix with its time (click to hear it), a Before / After switch that keeps
+  the position, and downloads as MP3 (320k), WAV or FLAC.
+* Limits: it repairs, it doesn't re-sing. A voice crack that the pitch tracker can't follow (very
+  noisy or breathy), or a dropout longer than 80 ms, stays as it is. On a full song, the vocal is
+  only as clean as the separation, so heavy reverb can limit what it finds.
+
 ## Remix
 
 **Two styles.** **Remix** (default): the real songs at normal speed, chopped into 8–45 s
