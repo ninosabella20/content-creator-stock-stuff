@@ -64,16 +64,18 @@ no sideways scroll at phone width.
 ## Clean Up
 
 Automated (`tests/test_cleanup.py`; synthetic 9-s vocal: 10 notes with vibrato and breath; planted
-2 pitch cracks (+3.5 and +7 semitones, 80–120 ms), 3 dropouts (30–50 ms of silence) and 4 clicks):
-* Medium finds exactly 2 cracks, 3 dropouts and 4 clicks; every gap is filled to within 6 dB of the
-  voice around it; the crack moments are back within 0.6 semitones of the note; click crackle is
-  more than 12 dB down.
+2 pitch cracks (+3.5 and +7 semitones), 5 choppy dips (9–12 dB, 60–100 ms), 3 gaps (30–50 ms of
+silence) and 4 clicks):
+* Medium finds exactly 2 cracks, 5 choppy spots, 3 gaps and 4 clicks; choppy spots are lifted to
+  within 3.5 dB of the voice around them; gaps filled to within 6 dB; cracks back within 0.6
+  semitones; click crackle more than 12 dB down.
 * The same voice without faults: no fixes at Light, Medium or Strong, and less than −20 dB of change.
-* A hard auto-tune that snaps 2 semitones every 150 ms is smoothed; a held note's 5.5-Hz vibrato is not.
-* Full flow through the API (separation replaced by known stems): the cleaned song minus the
-  repaired vocal is the original instrumental to within 2·10⁻⁴; away from the fixes the song is the
-  original; a new strength reuses the vocal split; MP3/WAV/FLAC downloads; *vocal only* skips the
-  split; delete works.
+* Strong smooths a hard auto-tune that snaps 2 semitones every 150 ms and keeps a 5.5-Hz vibrato;
+  Medium smooths neither.
+* Full flow through the API with a realistic split (the vocal stem carries hi-hat/snare bleed and a
+  bit of the whole beat): all 14 faults found and typed right; wherever nobody sings the song is the
+  original to within 10⁻⁴; a clean song with bleed in its vocal stem comes back unchanged at Strong;
+  a new strength reuses the split; MP3/WAV/FLAC downloads; *vocal only* skips the split; delete works.
 * The pitch shifter now locks back onto the original voice wherever it isn't shifting (measured
   −150 dB difference), which also makes the Singing Studio's tuning cleaner at its edges. All 10
   Singing Studio tests still pass.

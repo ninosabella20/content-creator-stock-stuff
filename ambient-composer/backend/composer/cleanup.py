@@ -132,7 +132,9 @@ def _clean_job(progress, cid: str) -> dict:
         n = min(len(x), len(voc))
         x, voc = x[:n], voc[:n]
         lo = 0.0 if d["kind"] == "vocals" else 0.6
-        fixed, report = vocal_repair.repair(voc, d["strength"], lambda f, m: progress(lo + (0.95 - lo) * f, m))
+        inst = None if d["kind"] == "vocals" else x - voc  # the music: anything in it is never a fault
+        fixed, report = vocal_repair.repair(voc, d["strength"], lambda f, m: progress(lo + (0.95 - lo) * f, m),
+                                            inst=inst)
         out = x + (fixed - voc)  # the music, and every untouched moment, stays the original
         peak = float(np.abs(out).max()) if len(out) else 0.0
         if peak > 0.999:

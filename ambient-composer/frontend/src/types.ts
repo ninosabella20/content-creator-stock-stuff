@@ -640,14 +640,14 @@ export type CleanKind = "song" | "vocals";
 export interface CleanFix {
   time: number;
   end: number;
-  kind: "crack" | "dropout" | "click";
+  kind: "crack" | "chop" | "dropout" | "click";
   detail: string;
 }
 
 export interface CleanReport {
   strength: CleanStrength;
   events: CleanFix[];
-  counts: { crack: number; dropout: number; click: number };
+  counts: { crack: number; chop?: number; dropout: number; click: number };
   smoothed_s: number;
   deessed_s: number;
   changed_db?: number | null;

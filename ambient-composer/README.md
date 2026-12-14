@@ -157,20 +157,26 @@ say whether it is **a full song** or **a vocal only**, and pick a strength.
 * **How the music stays untouched.** A full song is first split into vocal and music with the Vocal
   Remover's engine (the two add back up to the original exactly). Only the vocal is repaired, and the
   result is *original + (repaired vocal − vocal)*: wherever nothing was fixed, the song is the
-  original sample for sample, and the music is never processed.
+  original sample for sample.
+* **Only moments with singing are touched.** A split vocal always carries a little of the drums and
+  music. Every fix is limited to moments where the voice is actually singing (a pitch, and louder
+  than the music's share of the stem); clicks and "s" sounds that line up with a drum hit in the
+  music are left alone. So drums, intros and instrumental breaks come back exactly as they were.
 * **What it fixes** (each step only touches the moments it finds):
+  * *Choppy spots*: the voice suddenly drops 5–12 dB+ for 20–150 ms in the middle of a held note
+    and comes straight back (the "chopped" sound of bad tuning or a rough edit). The level is
+    brought back up to match the voice around it. When the dip is so deep that what's left is mostly
+    bleed, it is rebuilt like a gap instead.
+  * *Gaps*: the voice cuts out mid-note. The hole is filled by continuing the voice from both sides,
+    lined up to its pitch periods. Sung stop consonants (which fade gradually) are not touched.
   * *Voice cracks*: the pitch breaks away (a squeak, a flip) and snaps back within a fraction of a
-    second. Those moments are shifted back onto the note the voice was on (TD-PSOLA). Real note
-    changes and sung ornaments (which glide rather than snap) are left alone.
-  * *Choppy dropouts*: the voice cuts out for 10–80 ms mid-note (a bad export or edit). The hole is
-    filled by continuing the voice from both sides, lined up to its pitch periods. Sung stop
-    consonants fade more gradually and are not touched.
-  * *Clicks*: pops of a few milliseconds that stand far above the voice around them; their crackle
-    (above 3 kHz) is taken out.
-  * *Jumpy auto-tune*: at note changes, and wherever the pitch jitters faster than ~30 ms, the pitch
-    line is smoothed so notes glide. Held notes and their vibrato are left alone.
-  * *Harsh “s” sounds*: the band above 5.5 kHz is turned down (3–8 dB) only while it hisses louder than
-    its share of the voice.
+    second. Those moments are shifted back onto the note (TD-PSOLA). Real note changes are kept.
+  * *Clicks*: pops of a few milliseconds that stand far above the voice around them.
+  * *Jumpy auto-tune* (Strong only): at note changes and where the pitch jitters, the pitch line is
+    smoothed so notes glide. Vibrato is kept.
+  * *Harsh "s" sounds*: the band above 5.5 kHz is turned down a little only while it hisses.
+* **What it can't fix**: a voice that is garbled, metallic or robotic all the way through (common in
+  AI-made vocals) has no clean voice left to restore — no clean-up can rebuild it.
 * **Strength**: *Light* (only obvious faults), *Medium* (default), *Strong* (smaller slips, more
   smoothing). Redo at another strength without separating again.
 * The result shows every fix with its time (click to hear it), a Before / After switch that keeps

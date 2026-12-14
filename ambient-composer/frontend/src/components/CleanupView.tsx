@@ -6,13 +6,13 @@ import { fmtTime } from "../util";
 import { Waveform } from "./Waveform";
 
 const STRENGTH_TEXT: Record<CleanStrength, string> = {
-  light: "Only obvious faults: big cracks, deep dropouts, loud clicks. Barely touches anything else.",
-  medium: "Cracks, dropouts and clicks, plus smoother note changes and softer harsh “s” sounds.",
-  strong: "Also smaller pitch slips and more smoothing of a choppy auto-tune. Use when Medium still sounds rough.",
+  light: "Only obvious faults: the voice dropping out hard, big cracks, loud clicks.",
+  medium: "Choppy spots where the voice drops 7 dB or more mid-note, gaps, cracks, clicks and harsh “s” sounds.",
+  strong: "Also smaller dips (5 dB), smaller pitch slips, and smooths a jumpy auto-tune at note changes.",
 };
-const KIND_ICON: Record<CleanFix["kind"], string> = { crack: "♪", dropout: "▮", click: "✦" };
-const KIND_NAME: Record<CleanFix["kind"], string> = { crack: "Voice crack", dropout: "Dropout", click: "Click" };
-const KIND_COLOR: Record<CleanFix["kind"], string> = { crack: "#f6c177", dropout: "#eb6f92", click: "#9ccfd8" };
+const KIND_ICON: Record<CleanFix["kind"], string> = { crack: "♪", chop: "≈", dropout: "▮", click: "✦" };
+const KIND_NAME: Record<CleanFix["kind"], string> = { crack: "Voice crack", chop: "Choppy spot", dropout: "Gap", click: "Click" };
+const KIND_COLOR: Record<CleanFix["kind"], string> = { crack: "#f6c177", chop: "#c4a7e7", dropout: "#eb6f92", click: "#9ccfd8" };
 
 export function CleanupView({ go }: { go: (hash: string) => void }) {
   const [songs, setSongs] = useState<CleanSong[] | null>(null);
@@ -55,9 +55,9 @@ export function CleanupView({ go }: { go: (hash: string) => void }) {
         <div>
           <h2>Clean Up</h2>
           <p className="muted">
-            Takes the faults out of the vocal on a finished song: voice cracks, choppy dropouts, clicks, a jumpy
-            auto-tune, harsh “s” sounds. The music isn't touched, and nothing is re-sung or re-tuned to other notes.
-            Runs on this Mac.
+            Takes the faults out of the vocal on a finished song: the voice dropping in and out (choppy), gaps,
+            voice cracks, clicks, harsh “s” sounds. Only moments where someone is singing are ever changed; the music
+            in between is left exactly as it was. Runs on this Mac.
           </p>
         </div>
         <button className="btn ghost" onClick={() => go("#/")}>← Home</button>
@@ -210,8 +210,9 @@ function CleanCard({ song, setSong, reload }: { song: CleanSong; setSong: (s: Cl
               <span className="muted">Nothing needed fixing at this strength. The file is unchanged.</span>
             ) : (
               <span>
-                <b>Fixed:</b> {r.counts.crack} voice crack{r.counts.crack === 1 ? "" : "s"} · {r.counts.dropout} dropout
-                {r.counts.dropout === 1 ? "" : "s"} · {r.counts.click} click{r.counts.click === 1 ? "" : "s"}
+                <b>Fixed:</b> {r.counts.chop ?? 0} choppy spot{r.counts.chop === 1 ? "" : "s"} · {r.counts.dropout} gap
+                {r.counts.dropout === 1 ? "" : "s"} · {r.counts.crack} voice crack{r.counts.crack === 1 ? "" : "s"} ·{" "}
+                {r.counts.click} click{r.counts.click === 1 ? "" : "s"}
                 {r.smoothed_s > 0 && ` · ${r.smoothed_s} s of jumpy pitch smoothed`}
                 {r.deessed_s > 0 && ` · ${r.deessed_s} s of harsh “s” softened`}
                 {r.level_note && ` · ${r.level_note}`}
