@@ -1104,6 +1104,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-14": {
+      "date": "2026-12-14",
+      "status": "published",
+      "run_id": "49493227525",
+      "updated_at": "2026-12-15T08:16:52+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 674.882,
+      "words": 1693,
+      "story_urls": [
+        "https://finance.yahoo.com/technology/ai/articles/apple-delays-controversial-watch-ai-185609251.html",
+        "https://finance.yahoo.com/technology/ai/articles/meta-platforms-must-keep-whatsapp-223951911.html",
+        "https://finance.yahoo.com/markets/stocks/articles/tesla-soars-5-fsd-expansion-194657218.html",
+        "https://finance.yahoo.com/markets/stocks/articles/walmart-wmt-hit-535-million-001228225.html",
+        "https://finance.yahoo.com/technology/ai/articles/goldman-eyes-cutting-junior-banker-150614541.html",
+        "https://finance.yahoo.com/healthcare/articles/oruka-hits-home-run-psoriasis-200500536.html",
+        "https://finance.yahoo.com/markets/stocks/articles/saudi-arabia-takes-final-step-172543959.html",
+        "https://finance.yahoo.com/markets/stocks/articles/linde-lin-fairly-valued-648-170957582.html",
+        "https://finance.yahoo.com/energy/articles/williams-companies-sets-timeline-7-111209729.html",
+        "https://finance.yahoo.com/energy/articles/southeast-utilities-stymie-regional-transmission-132842882.html",
+        "https://finance.yahoo.com/real-estate/articles/digital-realty-trust-sees-double-131211644.html"
+      ],
+      "produced_at": "2026-12-15T08:16:43+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "SNrxNnCbUIY",
+        "url": "https://youtu.be/SNrxNnCbUIY",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "14 Dec 2026: S&P 500 Falls 1.11% on AI Spending and Tech Sell-Off",
+        "description": "U.S. equities retreated on Monday as the S&P 500 fell 1.11%, pressured by AI infrastructure scrutiny, technology sell-offs, and volatile energy markets. Meanwhile, major trade and economic developments unfolded across Mexico and India.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:14 Market Overview\n00:53 Information Technology: Apple Inc.\n01:51 Communication Services: Meta Platforms, Inc.\n02:49 Consumer Discretionary: Tesla, Inc.\n03:41 Consumer Staples: Walmart Inc.\n04:32 Financials: The Goldman Sachs Group, Inc.\n05:27 Health Care: Oruka Therapeutics, Inc.\n06:20 Industrials: Lockheed Martin Corporation\n07:08 Materials: Linde plc\n07:51 Energy: The Williams Companies, Inc.\n08:41 Utilities: Southern Company\n09:27 Real Estate: Digital Realty Trust, Inc.\n10:14 Geopolitical Intelligence\n10:42 The Takeaway\n\nSources\n• Information Technology: Apple Inc. (AAPL): Apple Indefinitely Delays AI Smartwatch Listening Features [Bloomberg, 2026-12-14] https://finance.yahoo.com/technology/ai/articles/apple-delays-controversial-watch-ai-185609251.html\n• Communication Services: Meta Platforms, Inc. (META): UK Competition Watchdog Orders Meta to Keep WhatsApp Open to Rival AI Agents [MT Newswires, 2026-12-14] https://finance.yahoo.com/technology/ai/articles/meta-platforms-must-keep-whatsapp-223951911.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla Expands Full Self-Driving Subscription Markets [TIKR, 2026-12-14] https://finance.yahoo.com/markets/stocks/articles/tesla-soars-5-fsd-expansion-194657218.html\n• Consumer Staples: Walmart Inc. (WMT): Walmart Faces Legal Threats in India and US Tariff Lawsuit [Simply Wall St., 2026-12-15] https://finance.yahoo.com/markets/stocks/articles/walmart-wmt-hit-535-million-001228225.html\n• Financials: The Goldman Sachs Group, Inc. (GS): Goldman Sachs Explores 10% Cut to Junior Banker Hires on AI Productivity Gains [TIKR, 2026-12-13] https://finance.yahoo.com/technology/ai/articles/goldman-eyes-cutting-junior-banker-150614541.html\n• Health Care: Oruka Therapeutics, Inc. (ORKA): Oruka Therapeutics reports positive yearly plaque psoriasis trial results [BioPharma Dive, 2026-12-14] https://finance.yahoo.com/healthcare/articles/oruka-hits-home-run-psoriasis-200500536.html\n• Industrials: Lockheed Martin Corporation (LMT): Saudi Arabia Reaches Landmark Agreement to Acquire Lockheed Martin F-35 Fighter Jets [Investing.com, 2026-12-14] https://finance.yahoo.com/markets/stocks/articles/saudi-arabia-takes-final-step-172543959.html\n• Materials: Linde plc (LIN): Linde Issues €648.7 Million in Senior Unsecured Notes Due 2033 to Fund Debt and Capital Mix [Simply Wall St., 2026-12-14] https://finance.yahoo.com/markets/stocks/articles/linde-lin-fairly-valued-648-170957582.html\n• Energy: The Williams Companies, Inc. (WMB): Williams Outlines $7.5 Billion Argo Power Project Timeline for Hyperscaler Demand [MarketBeat, 2026-12-11] https://finance.yahoo.com/energy/articles/williams-companies-sets-timeline-7-111209729.html\n• Utilities: Southern Company (SO): Complaint Alleges Southeast Utilities Block Regional Transmission [Utility Dive, 2026-12-14] https://finance.yahoo.com/energy/articles/southeast-utilities-stymie-regional-transmission-132842882.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-14",
+        "date": "2026-12-14",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-14/market-brief-daily-2026-12-14.mp3",
+        "mp3_bytes": 10935229,
+        "duration": 675
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
