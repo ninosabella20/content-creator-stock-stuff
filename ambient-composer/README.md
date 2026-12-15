@@ -155,28 +155,39 @@ Fixes the vocal on a finished song (or a vocal on its own) without changing the 
 say whether it is **a full song** or **a vocal only**, and pick a strength.
 
 * **How the music stays untouched.** A full song is first split into vocal and music with the Vocal
-  Remover's engine (the two add back up to the original exactly). Only the vocal is repaired, and the
-  result is *original + (repaired vocal − vocal)*: wherever nothing was fixed, the song is the
-  original sample for sample.
-* **Only moments with singing are touched.** A split vocal always carries a little of the drums and
-  music. Every fix is limited to moments where the voice is actually singing (a pitch, and louder
-  than the music's share of the stem); clicks and "s" sounds that line up with a drum hit in the
-  music are left alone. So drums, intros and instrumental breaks come back exactly as they were.
+  Remover's engine (the two add back up to the original exactly). The result is
+  *original + (repaired vocal − vocal)*: wherever nothing was fixed, the song is the original
+  sample for sample.
+* **Music that leaked into the vocal is set aside first.** A split vocal always carries some of the
+  drums and music. Clean Up works out how much (per frequency, from the moments nobody sings),
+  takes that out, repairs only the voice, and puts the leak back exactly as it was. Fixes are also
+  limited to moments where someone is singing.
+* **What singing does on its own is left alone**: "t"/"k" (the voice closes, then a burst of air),
+  "s"/"sh" hiss, "n"/"m" (the voice's resonances change), sung slides between notes, and quick
+  notes in a run (in a hard-tuned voice those snap like a crack, so small jumps only count as a
+  crack when they are shorter than any sung note).
 * **What it fixes** (each step only touches the moments it finds):
-  * *Choppy spots*: the voice suddenly drops 5–12 dB+ for 20–150 ms in the middle of a held note
-    and comes straight back (the "chopped" sound of bad tuning or a rough edit). The level is
-    brought back up to match the voice around it. When the dip is so deep that what's left is mostly
-    bleed, it is rebuilt like a gap instead.
-  * *Gaps*: the voice cuts out mid-note. The hole is filled by continuing the voice from both sides,
-    lined up to its pitch periods. Sung stop consonants (which fade gradually) are not touched.
-  * *Voice cracks*: the pitch breaks away (a squeak, a flip) and snaps back within a fraction of a
-    second. Those moments are shifted back onto the note (TD-PSOLA). Real note changes are kept.
-  * *Clicks*: pops of a few milliseconds that stand far above the voice around them.
-  * *Jumpy auto-tune* (Strong only): at note changes and where the pitch jitters, the pitch line is
-    smoothed so notes glide. Vibrato is kept.
+  * *Choppy spots*: the voice suddenly drops (5–25 dB) for 10–150 ms in the middle of a note and
+    comes straight back, including fast on/off chopping. A chop is the same sound turned down (every
+    harmonic drops by the same amount), so it is turned back up millisecond by millisecond. When
+    nothing of the voice is left, the moment is rebuilt like a gap.
+  * *Gaps*: the voice cuts out mid-note. Filled by continuing the voice from both sides, lined up
+    to its pitch periods.
+  * *Voice cracks*: the pitch breaks away and snaps back. The snap is measured in the waveform (a
+    crack flips within a cycle or two, a sung slide takes tens of ms). Flips up an octave, which a
+    pitch tracker can't see, are found from the harmonics (every other one disappears). Cracks are
+    shifted back onto the note (TD-PSOLA); octave flips up to 150 ms are rebuilt from the voice
+    either side instead, which sounds more natural.
+  * *Clicks*: the clicked samples are rebuilt from the waveform around them (least-squares
+    autoregressive interpolation), so the whole click goes, not just its crackle.
+  * *Jumpy auto-tune* (Strong only): where the pitch snaps between notes, the step is smoothed so
+    it glides. Vibrato and sung slides are kept.
   * *Harsh "s" sounds*: the band above 5.5 kHz is turned down a little only while it hisses.
+* **Measured** with `tools/cleanup_bench.py`: 48 synthetic songs of sung words (vowels,
+  consonants, slides, vibrato, fast runs, a third of the singers hard-tuned) over beats, with a
+  leaky split and planted faults. Tuned on 24 songs, checked on 24 others. See TESTING.md.
 * **What it can't fix**: a voice that is garbled, metallic or robotic all the way through (common in
-  AI-made vocals) has no clean voice left to restore — no clean-up can rebuild it.
+  AI-made vocals) has no clean voice left to restore; no clean-up can rebuild it.
 * **Strength**: *Light* (only obvious faults), *Medium* (default), *Strong* (smaller slips, more
   smoothing). Redo at another strength without separating again.
 * The result shows every fix with its time (click to hear it), a Before / After switch that keeps

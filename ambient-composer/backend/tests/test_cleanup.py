@@ -188,3 +188,31 @@ def test_api_flow_keeps_the_music(data_dir, tmp_path, monkeypatch):
     assert np.abs(a - b).max() < 1e-3
     assert c.delete(f"/api/cleanup/{cid}").json()["ok"]
     assert c.get(f"/api/cleanup/{cid}").status_code == 404
+
+
+def test_words_and_quick_notes_are_left_alone():
+    """A voice singing words: "t"/"k" closures with their burst of air, "s"/"sh" hiss, nasals, and a
+    hard-tuned quick neighbour note that snaps away and back. None of it is a fault."""
+    import cleanup_bench as bench
+    sylls = [(0.3, 0.8, 60, "a", ""), (0.8, 1.3, 60, "e", "t"), (1.3, 1.8, 60, "o", "s"),
+             (1.8, 2.3, 60, "a", "k"), (2.3, 2.8, 60, "i", "sh"), (2.8, 3.3, 60, "a", "n"),
+             (3.3, 3.43, 64, "a", ""), (3.43, 4.2, 60, "a", ""), (4.2, 4.31, 57, "a", ""),
+             (4.31, 5.2, 60, "o", "")]
+    for tuned in (False, True):
+        v, _ = bench.sing(sylls, 5.6, seed=3, tuned=tuned)
+        x = np.stack([v, v], 1)
+        for strength in ("light", "medium"):
+            y, rep = vocal_repair.repair(x, strength)
+            assert rep["events"] == [], (tuned, strength, rep["events"])
+
+
+def test_benchmark_regression(tmp_path, monkeypatch):
+    """Four songs of tools/cleanup_bench.py at Medium: every kind of fault is mostly found and
+    clearly improved, and nothing else in the song changes."""
+    import cleanup_bench as bench
+    monkeypatch.setattr(bench, "CACHE", tmp_path)
+    res = [bench.run_case((i, "medium", {})) for i in range(4)]
+    s = bench.summarize(res)
+    assert s["false_per_min"] == 0, s
+    assert s["harm_db"] < -60 and s["clean_db"] < -60, s
+    assert s["all"]["found"] >= 0.75 and s["all"]["fix"] >= 6.5, s

@@ -63,19 +63,44 @@ no sideways scroll at phone width.
 
 ## Clean Up
 
-Automated (`tests/test_cleanup.py`; synthetic 9-s vocal: 10 notes with vibrato and breath; planted
-2 pitch cracks (+3.5 and +7 semitones), 5 choppy dips (9–12 dB, 60–100 ms), 3 gaps (30–50 ms of
-silence) and 4 clicks):
-* Medium finds exactly 2 cracks, 5 choppy spots, 3 gaps and 4 clicks; choppy spots are lifted to
-  within 3.5 dB of the voice around them; gaps filled to within 6 dB; cracks back within 0.6
-  semitones; click crackle more than 12 dB down.
-* The same voice without faults: no fixes at Light, Medium or Strong, and less than −20 dB of change.
-* Strong smooths a hard auto-tune that snaps 2 semitones every 150 ms and keeps a 5.5-Hz vibrato;
-  Medium smooths neither.
-* Full flow through the API with a realistic split (the vocal stem carries hi-hat/snare bleed and a
-  bit of the whole beat): all 14 faults found and typed right; wherever nobody sings the song is the
-  original to within 10⁻⁴; a clean song with bleed in its vocal stem comes back unchanged at Strong;
-  a new strength reuses the split; MP3/WAV/FLAC downloads; *vocal only* skips the split; delete works.
+Benchmark (`tools/cleanup_bench.py`): 48 synthetic 16-s songs. The singer sings words (vowels with
+moving resonances, "t"/"k" closures and bursts, "s"/"sh", nasals), slides between notes, vibrato,
+fast runs of 100–130 ms notes; every third singer is hard auto-tuned (notes snap). Over a trap, house
+or boom-bap beat (a quarter are vocals on their own), split with a leaky separation (0.05–0.25 of
+the hi-hats/snares and 0.01–0.06 of the whole beat in the vocal). Planted faults: chops
+(5–24 dB, 20–150 ms), fast on/off chopping, gaps (10–80 ms), cracks (3–12 st, 40–200 ms, octave
+flips included), clicks. Settings were tuned on songs 0–23; results on songs 24–47 (never used for
+tuning), previous version → this one:
+
+| Medium | before | now |
+|---|---|---|
+| false fixes per minute of singing | 17.7 | 0 |
+| change outside faults (vs the song) | −16 dB | none |
+| change to the same songs without faults | −18.5 dB | none |
+| faults found | 78% | 83% |
+| how much closer each fault gets to the clean song (avg) | 5.4 dB | 8.3 dB |
+| chops / gaps / cracks / clicks found | 88 / 81 / 50 / 85% | 89 / 90 / 65 / 87% |
+| chops / gaps / cracks / clicks fixed by | 5.3 / 8.1 / 1.7 / 6.1 dB | 10.0 / 9.3 / 2.1 / 10.2 dB |
+
+Light: 0 false fixes (was 5.1/min), nothing outside faults changed (was −14 dB). Strong: 0.5–0.7
+false fixes/min (was 25), finds 88% (was 83%); its auto-tune smoothing changes clean singing by
+about −15 dB (was −11), only where notes snap. Most of the old false fixes were consonants being
+"filled" (a "t", "k" or "s" smeared into the vowel) and drum leak taken for clicks. A 3-minute
+song takes about 21 s to repair (plus separation).
+
+Automated (`tests/test_cleanup.py`):
+* Synthetic 9-s vocal (10 notes with vibrato; 2 cracks, 5 chops of 9–12 dB, 3 gaps, 4 clicks):
+  Medium finds exactly those; chops lifted to within 3.5 dB of the voice around them, gaps filled
+  to within 6 dB, cracks back within 0.6 st, click crackle more than 12 dB down.
+* The same voice without faults: no fixes at any strength.
+* Sung words ("t", "s", "k", "sh", "n") and quick neighbour notes, natural and hard-tuned: no fixes
+  at Light or Medium.
+* Strong smooths a hard auto-tune that snaps 2 st every 150 ms and keeps a 5.5-Hz vibrato; Medium
+  smooths neither.
+* Four benchmark songs at Medium: no false fixes, nothing else changed, ≥75% found, ≥6.5 dB better.
+* Full flow through the API with a leaky split: all 14 faults found; wherever nobody sings the song
+  is the original; a clean song with leak in its vocal stem comes back unchanged at Strong; redo
+  reuses the split; MP3/WAV/FLAC downloads; *vocal only* skips the split; delete works.
 * The pitch shifter now locks back onto the original voice wherever it isn't shifting (measured
   −150 dB difference), which also makes the Singing Studio's tuning cleaner at its edges. All 10
   Singing Studio tests still pass.

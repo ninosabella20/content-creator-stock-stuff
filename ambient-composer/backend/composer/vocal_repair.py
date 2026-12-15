@@ -26,15 +26,24 @@ SR = 44100
 HOP = 0.01  # pitch frames
 
 STRENGTHS = {
-    # crack: semitones off the line, longest crack (s); warble: smoothing frames (0 = off), largest
-    # change (st); chop: dB the voice drops mid-note; dropout: dB under the voice around it;
-    # click: x the loudest crackle nearby; ess: hiss share (dB) and most cut (dB)
-    "light": dict(crack_st=3.0, crack_len=0.16, warble_w=0, warble_max=0.0, chop_db=10.0, drop_db=34,
-                  click_k=5.0, ess_db=-2.0, ess_max=3.0),
-    "medium": dict(crack_st=2.2, crack_len=0.22, warble_w=0, warble_max=0.0, chop_db=7.0, drop_db=28,
-                   click_k=3.5, ess_db=-4.0, ess_max=5.0),
-    "strong": dict(crack_st=1.6, crack_len=0.3, warble_w=5, warble_max=0.6, chop_db=5.0, drop_db=22,
-                   click_k=2.6, ess_db=-6.0, ess_max=8.0),
+    # Each step's sensitivity; measured on tools/cleanup_bench.py (sung words over beats, with leaky
+    # separation): Light and Medium made no false fixes there, Strong a few (it finds the most).
+    # crack: semitones off the line, longest crack (s), how fast it must snap (st per 10 ms), the
+    #   longest a small (< 5 st) one may last, octave flips up to crack_fill_s rebuilt, not shifted;
+    # warble: smoothing frames (0 = off), largest change (st); chop: dB the voice drops mid-note,
+    #   how sharp its edges (ms, plus half a pitch period), how alike the dip must sound (0-1) and
+#   how little its harmonics may change shape (dB);
+    # dropout: dB under the voice around it; click: x the loudest crackle nearby;
+    # ess: hiss share (dB) and most cut (dB)
+    "light": dict(crack_st=3.0, crack_len=0.16, snap_st=1.2, short_s=0.0, crack_fill_s=0.15, fill_octave_only=1,
+                  warble_w=0, warble_max=0.0, chop_db=9.0, edge_ms=5.0, chop_sim=0.7, chop_shape=2.2, drop_db=34,
+                  click_k=4.0, ess_db=-2.0, ess_max=3.0),
+    "medium": dict(crack_st=2.2, crack_len=0.22, snap_st=1.0, short_s=0.09, crack_fill_s=0.15, fill_octave_only=1,
+                   warble_w=0, warble_max=0.0, chop_db=7.0, edge_ms=6.0, chop_sim=0.6, chop_shape=2.5, drop_db=28,
+                   click_k=2.5, ess_db=-4.0, ess_max=5.0),
+    "strong": dict(crack_st=1.6, crack_len=0.3, snap_st=0.9, short_s=0.1, crack_fill_s=0.15, fill_octave_only=1,
+                   warble_w=5, warble_max=0.6, chop_db=5.0, edge_ms=7.0, chop_sim=0.55, chop_shape=3.0, drop_db=22,
+                   click_k=2.0, ess_db=-6.0, ess_max=8.0),
 }
 
 
@@ -66,8 +75,48 @@ def bridge(f0: np.ndarray, max_gap: int = 6) -> np.ndarray:
     return f0
 
 
-def pitch_plan(f0: np.ndarray, p: dict) -> tuple[np.ndarray, list[dict], float]:
-    """Correction in semitones per frame for cracks and warble; the cracks found; seconds smoothed."""
+def transition_ms(m: np.ndarray, center: int, f_a: float, f_b: float, at: list | None = None) -> float:
+    """How long (ms) the voice takes to get from pitch ``f_a`` to ``f_b`` around sample ``center``,
+    from its period measured cycle by cycle every millisecond (20% to 80% of the way). A crack
+    flips within a cycle or two; a sung slide takes tens of milliseconds. ``at``, when given, gets
+    the sample where it is halfway."""
+    Ta, Tb = SR / f_a, SR / f_b
+    lo, hi = int(min(Ta, Tb) * 0.85), int(max(Ta, Tb) * 1.15) + 1
+    W = int(1.1 * max(Ta, Tb))
+    step = int(0.001 * SR)
+    span = int(0.06 * SR)
+    st_b = 12 * np.log2(Ta / Tb)
+    if abs(st_b) < 0.5 or center - span < 0 or center + span + W + hi > len(m):
+        return 999.0
+    fr = []
+    for c in range(center - span, center + span, step):
+        seg = m[c:c + W]
+        e1 = float(np.dot(seg, seg)) + 1e-12
+        best, bl = -2.0, lo
+        for L in range(lo, hi):
+            nxt = m[c + L:c + L + W]
+            r = float(np.dot(seg, nxt)) / np.sqrt(e1 * (float(np.dot(nxt, nxt)) + 1e-12))
+            if r > best:
+                best, bl = r, L
+        fr.append(12 * np.log2(Ta / bl) / st_b)
+    fr = np.convolve(np.array(fr), np.ones(3) / 3, mode="same")
+    k20 = np.flatnonzero(fr >= 0.2)
+    if not len(k20):
+        return 999.0
+    k80 = np.flatnonzero(fr[k20[0]:] >= 0.8)
+    if not len(k80):
+        return 999.0
+    if at is not None:
+        k50 = np.flatnonzero(fr >= 0.5)
+        at.append(center - span + int(k50[0]) * step + W // 2)
+    return float(k80[0])  # frames are 1 ms
+
+
+def pitch_plan(f0: np.ndarray, p: dict, f0_shift: np.ndarray | None = None,
+               audio: np.ndarray | None = None) -> tuple[np.ndarray, list[dict], float]:
+    """Correction in semitones per frame for cracks and warble; the cracks found; seconds smoothed.
+    ``f0_shift`` (a copy of f0), when given, gets the pitch the voice really has inside each crack
+    (the tracker blurs the jump over a few frames), which is what the pitch shifter must work from."""
     from scipy.ndimage import median_filter, uniform_filter1d
     v = ~np.isnan(f0)
     midi = np.full(len(f0), np.nan)
@@ -76,6 +125,7 @@ def pitch_plan(f0: np.ndarray, p: dict) -> tuple[np.ndarray, list[dict], float]:
     cracks = []
     max_len = int(round(p["crack_len"] / HOP))
     fixed = midi.copy()
+    crack_mask = np.zeros(len(f0), bool)
     for a, b in _runs(v):
         seg = midi[a:b]
         n = len(seg)
@@ -91,19 +141,57 @@ def pitch_plan(f0: np.ndarray, p: dict) -> tuple[np.ndarray, list[dict], float]:
             after = float(np.median(seg[j:j + 6]))
             if abs(before - after) > 1.0:
                 continue  # the line moved on to another note: a real note change
-            # a crack snaps: the pitch jumps in (or out) within two frames, a sung ornament glides
-            jump_in = abs(seg[min(i + 1, n - 1)] - seg[i - 1])
-            jump_out = abs(seg[j] - seg[j - 2])
-            if max(jump_in, jump_out) < 0.6 * p["crack_st"]:
-                continue
+            # a crack snaps in and out (the tracker moves at its fastest, ~1.5 st a frame); a sung
+            # note slides there and back (well under 1 st a frame)
+            snap_in = np.abs(np.diff(seg[max(0, i - 3):min(n, i + 3)])).max()
+            snap_out = np.abs(np.diff(seg[max(0, j - 3):min(n, j + 3)])).max()
+            size = float(np.median(np.abs(seg[i:j] - before)))
             octave = abs(abs(float(np.median(seg[i:j])) - before) - 12) < 1.5
+            pl = float(np.median(seg[i:j]))
+            k_i = next((k for k in range(max(0, i - 4), j) if abs(seg[k] - before) >= abs(pl - before) / 2), i)
+            k_o = next((k for k in range(min(n, j + 4) - 1, k_i, -1) if abs(seg[k] - after) >= abs(pl - after) / 2), j - 1)
+            dur = (k_o + 1 - k_i) * HOP
+            if audio is not None and not octave:
+                # measured in the waveform: does the voice flip, or slide?
+                hz = lambda mm: 440.0 * 2 ** ((mm - 69) / 12)  # noqa: E731
+                ats: list = []
+                t_in = transition_ms(audio, int((a + k_i) * HOP * SR), hz(before), hz(pl), ats)
+                t_out = transition_ms(audio, int((a + k_o + 1) * HOP * SR), hz(pl), hz(after), ats)
+                if max(t_in, t_out) > p.get("snap_ms", 15.0):
+                    continue
+                if len(ats) == 2:
+                    dur = (ats[1] - ats[0]) / SR  # exact: the tracker makes a snapped note look shorter
+
+                def lvl(c):  # dB over 10 ms
+                    w = audio[max(0, c - 220):c + 220]
+                    return 10 * np.log10(float(np.mean(w ** 2)) + 1e-12) if len(w) else -120.0
+                mid = lvl(int((a + (i + j) / 2) * HOP * SR))
+                edges = [lvl(int((a + k + 0.5) * HOP * SR) + d) for k in (k_i, k_o + 1)
+                         for d in range(-int(0.02 * SR), int(0.02 * SR) + 1, int(0.005 * SR))]
+                if min(edges) < mid - 10:
+                    continue  # the voice stops at the jump: a new word, not a crack
+            elif min(snap_in, snap_out) < p.get("snap_st", 1.1):
+                continue
+            if size < 5 and dur > p.get("short_s", 0.12):
+                continue  # a small step held this long is a quick note in the melody (in a tuned
+                #           voice those snap just like a crack does)
             if octave and L < 4:
                 continue  # an octave slip this short is the tracker's mistake, not the voice
-            line = np.linspace(before, after, L)
-            corr[a + i:a + j] = line - seg[i:j]
-            fixed[a + i:a + j] = line
-            cracks.append({"time": round((a + i) * HOP, 2), "end": round((a + j) * HOP, 2), "kind": "crack",
-                           "detail": f"pitch jumped {float(np.median(np.abs(seg[i:j] - line))):.1f} semitones"
+            # the voice flips at one moment: where the blurred track crosses halfway, in and out
+            plateau = float(np.median(seg[i:j]))
+            half = abs(plateau - before) / 2
+            k_in = next((k for k in range(max(0, i - 4), j) if abs(seg[k] - before) >= half), i)
+            k_out = next((k for k in range(min(n, j + 4) - 1, k_in, -1) if abs(seg[k] - after) >= half), j - 1) + 1
+            Lk = k_out - k_in
+            line = np.linspace(before, after, Lk)
+            corr[a + k_in:a + k_out] = line - plateau
+            fixed[a + k_in:a + k_out] = line
+            crack_mask[a + k_in:a + k_out] = True
+            if f0_shift is not None:
+                f0_shift[a + k_in:a + k_out] = 440.0 * 2 ** ((plateau - 69) / 12)
+            cracks.append({"time": round((a + k_in) * HOP, 2), "end": round((a + k_out) * HOP, 2), "kind": "crack",
+                           "k": (a + k_in, a + k_out), "octave": bool(octave),
+                           "detail": f"pitch jumped {abs(plateau - (before + after) / 2):.1f} semitones"
                            + (" (octave flip)" if octave else "") + ", put back on the note"})
     # warble: smooth the pitch line inside each voiced run (vibrato survives, steps glide)
     smooth_frames = 0
@@ -122,13 +210,17 @@ def pitch_plan(f0: np.ndarray, p: dict) -> tuple[np.ndarray, list[dict], float]:
         moving = binary_dilation(moving, iterations=3)
         fast = np.abs(seg - uniform_filter1d(seg, size=3, mode="nearest"))
         jitter = uniform_filter1d(fast, size=9, mode="nearest") >= 0.07
-        c[~(moving | jitter)] = 0.0
+        # and only where the pitch snaps (a hard tuner's step); a sung glide is the singer's own
+        from scipy.ndimage import maximum_filter1d
+        snaps = maximum_filter1d(np.r_[0.0, np.abs(np.diff(seg))], size=7, mode="nearest") >= p.get("snap_st", 1.0)
+        c[~((moving | jitter) & snaps)] = 0.0
         crack_here = corr[a:b] != 0
         c[crack_here] = 0.0
         corr[a:b] += c
         smooth_frames += int((c != 0).sum())
     # never a hard step in the correction itself (10 ms ramps)
-    corr = np.convolve(corr, np.ones(3) / 3, mode="same")
+    sm = np.convolve(corr, np.ones(3) / 3, mode="same")
+    corr = np.where(crack_mask, corr, sm)  # a crack is switched back at the moment it flipped
     corr[~v] = 0.0
     return corr, cracks, smooth_frames * HOP
 
@@ -172,18 +264,115 @@ def _timbre(m: np.ndarray, a: int, b: int) -> float:
     return float(np.dot(A, B) / (np.linalg.norm(A) * np.linalg.norm(B) + 1e-12))
 
 
+def _env_db(m: np.ndarray, hop: int, win: int, sos=None) -> np.ndarray:
+    """Level (dB) every ``hop`` samples over ``win``-sample windows, optionally of one band."""
+    from scipy import signal
+    from scipy.ndimage import uniform_filter1d
+    y = signal.sosfiltfilt(sos, m) if sos is not None else m
+    pw = uniform_filter1d(y.astype(np.float64) ** 2, max(1, win), mode="nearest")
+    n = len(m) // hop
+    return 10 * np.log10(pw[hop // 2::hop][:n] + 1e-12)
+
+
+def _sync_db(m: np.ndarray, f0: np.ndarray, hop: int, sos=None, mult: float = 1.0) -> np.ndarray:
+    """Level (dB) every ``hop`` samples over a window of one pitch period of the voice (5 ms where
+    there is no pitch): steady through a held note, however low, and still sharp at an edge."""
+    from scipy import signal
+    y = signal.sosfiltfilt(sos, m) if sos is not None else m
+    cs = np.concatenate([[0.0], np.cumsum(y.astype(np.float64) ** 2)])
+    n = len(m) // hop
+    c = np.arange(n) * hop + hop // 2
+    f = np.asarray(f0, float)
+    fr = np.clip(c / (HOP * SR), 0, len(f) - 1).astype(int) if len(f) else np.zeros(n, int)
+    hz = np.where(np.isnan(f[fr]), 200.0, f[fr]) if len(f) else np.full(n, 200.0)
+    w = np.clip(SR / hz * mult, 0.0025 * SR, 0.012 * SR).astype(int)
+    lo = np.clip(c - w // 2, 0, len(m))
+    hi = np.clip(lo + w, 0, len(m))
+    return 10 * np.log10((cs[hi] - cs[lo]) / np.maximum(hi - lo, 1) + 1e-12)
+
+
+def _edge(env: np.ndarray, k0: int, k1: int, hi: float, lo: float, rising: bool) -> tuple[int, int]:
+    """Where a level edge inside env[k0:k1] starts and ends: the last frame still at ``hi`` before the
+    first frame down at ``lo`` (falling), or the mirror image (rising). (-1, -1) when there is none."""
+    seg = env[max(0, k0):k1]
+    if rising:
+        seg = seg[::-1]
+    low = np.flatnonzero(seg <= lo)
+    if not len(low):
+        return -1, -1
+    up = np.flatnonzero(seg[: low[0]] >= hi)
+    if not len(up):
+        return -1, -1
+    s, e = int(up[-1]), int(low[0])
+    if rising:
+        n = len(seg)
+        s, e = n - 1 - e, n - 1 - s
+        return max(0, k0) + s, max(0, k0) + e
+    return max(0, k0) + s, max(0, k0) + e
+
+
+def _harmonics_db(z: np.ndarray, f: float, n: int = 15) -> np.ndarray:
+    """Level (dB) of the first ``n`` harmonics of pitch ``f`` in z: the peak within 3% of each,
+    so vibrato moving them a little doesn't matter."""
+    nf = 8192
+    X = np.abs(np.fft.rfft(z * np.hanning(len(z)), nf))
+    out = []
+    for k in range(1, n + 1):
+        lo, hi = int(k * f * 0.97 / (SR / nf)), int(np.ceil(k * f * 1.03 / (SR / nf))) + 1
+        if hi >= len(X):
+            break
+        out.append(X[lo:hi].max())
+    return 20 * np.log10(np.array(out) + 1e-12)
+
+
+def _reshape_db(m: np.ndarray, f0: np.ndarray, a: int, b: int) -> float:
+    """How much the voice's harmonics change shape (dB spread) in [a, b) against either side. A
+    chop turns every harmonic down by the same amount (~0-2 dB spread); a consonant like "n" or
+    "m" moves the resonances (3-10 dB)."""
+    w, g = int(0.04 * SR), int(0.005 * SR)
+    L = max(b - a, int(0.02 * SR))
+    c = (a + b) // 2
+    if c - L // 2 < 0 or a - g - w < 0 or b + g + w > len(m):
+        return 0.0
+    hop = int(HOP * SR)
+
+    def at(s0, s1):  # the window's own pitch
+        seg = f0[s0 // hop:max(s0 // hop + 1, s1 // hop)]
+        seg = seg[~np.isnan(seg)]
+        return float(np.median(seg)) if len(seg) else float("nan")
+    wins = [(c - L // 2, c + L // 2), (a - g - w, a - g), (b + g, b + g + w)]
+    fs = [at(*wv) for wv in wins]
+    fref = next((f for f in fs if f == f), float("nan"))
+    if not fref == fref:
+        return 0.0
+    hs = [_harmonics_db(m[s0:s1], f if f == f else fref) for (s0, s1), f in zip(wins, fs)]
+    k = min(len(h) for h in hs)
+    D, R = hs[0][:k], (hs[1][:k] + hs[2][:k]) / 2
+    ok = (D > D.max() - 25) & (R > R.max() - 30)
+    return float(np.std((D - R)[ok])) if ok.sum() >= 3 else 0.0
+
+
 def find_chops(m: np.ndarray, f0: np.ndarray, inst_db: np.ndarray | None, p: dict) -> list[dict]:
     """Moments where the voice drops away mid-note and comes straight back: the level falls by
-    ``chop_db`` or more within 10 ms, stays down 20-150 ms, and the same note carries on after.
-    Deep ones (the voice is gone) are filled, shallower ones are turned back up. Skipped when the
-    music drops at the same moment too (a stutter or a break that is part of the song)."""
+    ``chop_db`` or more within a few milliseconds, stays down 10-150 ms, and the same note carries
+    on after. Deep ones (the voice is gone) are filled, shallower ones are turned back up.
+
+    What singing does on its own is left alone: a "t" or "k" (the voice closes off for a moment and
+    comes back with a burst of air), an "s" or "sh" (the voice gives way to hiss), a word fading out,
+    and any stop the music makes at the same moment."""
+    from scipy import signal
+    from scipy.ndimage import maximum_filter1d
     hop = int(0.005 * SR)
-    lv = _level_db(m, hop)
+    body_sos = signal.butter(4, 2500, "low", fs=SR, output="sos")
+    hiss_sos = signal.butter(4, 3500, "high", fs=SR, output="sos")
+    lv = _sync_db(m, f0, hop, body_sos, 2.0)
     n = len(lv)
     if n < 60:
         return []
+    h1 = 44  # ~1 ms frames for the edges
+    L1 = _sync_db(m, f0, h1, body_sos)
+    H1 = _sync_db(m, f0, h1, hiss_sos)
     loud = float(np.percentile(lv, 95))
-    from scipy.ndimage import maximum_filter1d
     ref = maximum_filter1d(lv, size=41, mode="nearest")  # the voice's level over the 200 ms around
     midi = np.full(len(f0), np.nan)
     ok = ~np.isnan(f0)
@@ -194,9 +383,10 @@ def find_chops(m: np.ndarray, f0: np.ndarray, inst_db: np.ndarray | None, p: dic
         seg = seg[~np.isnan(seg)]
         return float(np.median(seg)) if len(seg) >= 2 else None
     out = []
+    edge_ms = p.get("edge_ms", 6.0)
     for i, j in _runs(lv < ref - p["chop_db"]):
         L = j - i
-        if L < 4 or L > 30 or i < 12 or j > n - 12:
+        if L < 2 or L > 30 or i < 12 or j > n - 12:
             continue
         left, right = float(np.median(lv[i - 8:i])), float(np.median(lv[j:j + 8]))
         if min(left, right) < loud - 22 or abs(left - right) > 6:
@@ -205,42 +395,77 @@ def find_chops(m: np.ndarray, f0: np.ndarray, inst_db: np.ndarray | None, p: dic
         depth = min(left, right) - dip
         if depth < p["chop_db"]:
             continue
-        # abrupt both ways: a sung consonant or the end of a word slides down over 20+ ms
-        if left - lv[i:i + 2].min() < 0.6 * depth or right - lv[j - 2:j].min() < 0.6 * depth:
-            continue
         nl, nr = note(i - 10, i), note(j, j + 10)
         if nl is None or nr is None or abs(nl - nr) > 1.0:
             continue  # not the same note on both sides
+        # the edges, to the millisecond: a fault switches the voice off and on within a few ms, a
+        # consonant or a word's end takes longer
+        r = hop // h1
+        a0, a1 = _edge(L1, i * r - 25, j * r + 3, left - 0.2 * depth, left - 0.8 * depth, False)
+        b0, b1 = _edge(L1, i * r - 3, j * r + 25, right - 0.2 * depth, right - 0.8 * depth, True)
+        if a0 < 0 or b0 < 0 or b0 <= a1:
+            continue
+        f_here = f0[min(len(f0) - 1, i // 2)]
+        lim = edge_ms + 0.5 * (1000.0 / f_here if f_here == f_here else 5.0)  # the window blurs a period
+        if a1 - a0 > lim or b1 - b0 > lim:
+            continue
+        # hiss that stays up while the voice's body drops is an "s"; a burst of air as it comes
+        # back is a "t" or "k"
+        hl = float(np.median(H1[max(0, a0 - 40):a0 - 3])) if a0 > 10 else -120.0
+        hr = float(np.median(H1[b1 + 3:b1 + 40]))
+        hd = float(np.median(H1[a1:b0 + 1]))
+        if min(hl, hr) - hd < 0.4 * depth:
+            continue
+        if H1[max(0, b0 - 3):b1 + 25].max() > max(hl, hr) + 8:
+            continue
         if inst_db is not None:
             il, ir = float(np.median(inst_db[i - 8:i])), float(np.median(inst_db[j:j + 8]))
             if min(il, ir) - float(np.median(inst_db[i:j])) > 0.5 * depth:
                 continue  # the music drops out with it: the song's own stop, not a fault
+        a, b = a0 * h1, (b1 + 1) * h1
         # the voice still there, only quieter (the dip sounds like the moment before it): lift it;
-        # gone (silence, or only music leaking into a separated vocal): fill it from both sides
-        gone = depth >= p["drop_db"] or dip < loud - 40 or _timbre(m, i * hop, j * hop) < 0.8
-        out.append({"a": i * hop, "b": j * hop, "depth": depth, "left": left, "right": right, "fill": bool(gone)})
+        # gone: fill it from both sides
+        deep = depth >= p["drop_db"] or dip < loud - 40
+        if not deep and (_timbre(m, a, b) < p.get("chop_sim", 0.6)
+                         or _reshape_db(m, f0, a, b)
+                         > p.get("chop_shape", 2.5)):
+            continue  # quieter *and* a different sound: a consonant like "n" or "m", not a fault
+        gone = deep
+        out.append({"a": a, "b": b, "depth": depth, "left": left, "right": right, "fill": bool(gone)})
     return out
 
 
-def lift_chops(x: np.ndarray, chops: list[dict]) -> np.ndarray:
-    """Turn each shallow chop back up to the level the voice had either side (10 ms ramps)."""
+def lift_chops(x: np.ndarray, chops: list[dict], f0: np.ndarray | None = None) -> np.ndarray:
+    """Turn each shallow chop back up to the level the voice had either side, following its level
+    millisecond by millisecond (so the edges are lifted exactly as far as they dropped)."""
     if not chops:
         return x
+    from scipy import signal
     y = x.copy()
     m = _mono(x)
-    hop = int(0.005 * SR)
-    r = int(0.01 * SR)
+    body = signal.butter(4, 2500, "low", fs=SR, output="sos")
+    h1 = 44
+    pad = int(0.006 * SR)
     for c in chops:
-        a, b = c["a"], c["b"]
-        a0, b0 = max(0, a - r), min(len(x), b + r)
-        lv = _level_db(m[a0:b0], hop)
+        a0, b0 = max(0, c["a"] - pad), min(len(x), c["b"] + pad)
+        if f0 is not None:
+            k0 = a0 // int(HOP * SR)
+            fseg = f0[k0:k0 + (b0 - a0) // int(HOP * SR) + 2]
+            sub = m[k0 * int(HOP * SR):b0]
+            lv = _sync_db(sub, fseg, h1, body)[(a0 - k0 * int(HOP * SR)) // h1:]
+            lv = lv[: (b0 - a0) // h1]
+        else:
+            lv = _env_db(m[a0:b0], h1, 88, body)
+        if not len(lv):
+            continue
         tgt = np.linspace(c["left"], c["right"], len(lv))
-        g_db = np.clip(tgt - lv, 0, min(c["depth"] + 3, 18.0))
+        g_db = np.clip(tgt - lv, 0, min(c["depth"] + 3, 24.0))
         g_db = np.convolve(g_db, np.ones(3) / 3, mode="same")
-        g = 10 ** (np.interp(np.arange(b0 - a0), np.arange(len(lv)) * hop + hop / 2, g_db) / 20)
+        g = 10 ** (np.interp(np.arange(b0 - a0), np.arange(len(lv)) * h1 + h1 / 2, g_db) / 20)
+        r = min(pad, (b0 - a0) // 2)
         w = np.ones(b0 - a0)
         w[:r] = np.linspace(0, 1, r)
-        w[-r:] = np.linspace(1, 0, r)
+        w[len(w) - r:] = np.linspace(1, 0, r)
         g = 1 + (g - 1) * w
         y[a0:b0] = x[a0:b0] * (g[:, None] if x.ndim == 2 else g)
     return y
@@ -311,10 +536,20 @@ def find_clicks(m: np.ndarray, p: dict, inst: np.ndarray | None = None) -> list[
     floor = 10 ** (-50 / 20)
     hot = (pk > p["click_k"] * around) & (pk > floor)
     hot[:8] = hot[-8:] = False
+    # the voice's body level, to tell a "t" or "k" (the voice closes, a burst of air, a vowel
+    # starts) from a click
+    body = _env_db(m, int(0.005 * SR), int(0.005 * SR), signal.butter(4, 2500, "low", fs=SR, output="sos"))
+    loud = float(np.percentile(body, 95)) if len(body) else 0.0
     out = []
     for i, j in _runs(hot):
         if j - i > 2:
             continue  # longer bursts are consonants
+        c5 = i * blk // int(0.005 * SR)
+        before = body[max(0, c5 - 8):max(0, c5 - 1)]
+        after = body[c5 + 3:c5 + 10]  # not the click's own frames
+        if len(before) and len(after) and before.min() < loud - p.get("stop_gap_db", 25) \
+                and after.max() > loud - 20:
+            continue  # released from a closure into a vowel: a stop consonant
         a, b = max(0, i * blk - blk // 2), min(len(m), j * blk + blk // 2)
         if ihp is not None:
             w0, w1 = max(0, a - int(0.015 * SR)), min(len(m), b + int(0.015 * SR))
@@ -324,21 +559,74 @@ def find_clicks(m: np.ndarray, p: dict, inst: np.ndarray | None = None) -> list[
     return out
 
 
+def _ar_fill(seg: np.ndarray, lo: int, hi: int, order: int) -> np.ndarray:
+    """seg with samples [lo, hi) rebuilt from the waveform around them: an all-pole (AR) model of
+    the sound is fitted to both sides, and the missing samples are the ones it predicts best
+    (least-squares AR interpolation, the classic way to take a click out of a recording)."""
+    from scipy.linalg import solve_toeplitz
+    x = seg.astype(np.float64)
+    ctx = np.r_[x[:lo], x[hi:]]
+    if len(ctx) < 4 * order:
+        return x
+    r = np.correlate(ctx, ctx, "full")[len(ctx) - 1:len(ctx) + order]
+    if r[0] <= 0:
+        return x
+    r[0] *= 1.0001
+    try:
+        c = solve_toeplitz(r[:order], r[1:order + 1])
+    except np.linalg.LinAlgError:
+        return x
+    a = np.r_[1.0, -c]
+    # only the prediction errors that involve a missing sample matter: the window [lo-order, hi+order)
+    w0, w1 = lo - order, hi + order
+    if w0 < 0 or w1 > len(x):
+        return x
+    xw = x[w0:w1]
+    n = len(xw)
+    rows = n - order
+    A = np.zeros((rows, n))
+    idx = np.arange(rows)
+    for k in range(order + 1):
+        A[idx, idx + order - k] = a[k]
+    miss = np.zeros(n, bool)
+    miss[order:order + hi - lo] = True
+    Am, Ak = A[:, miss], A[:, ~miss]
+    try:
+        xm = np.linalg.solve(Am.T @ Am, -Am.T @ (Ak @ xw[~miss]))
+    except np.linalg.LinAlgError:
+        return x
+    y = x.copy()
+    y[lo:hi] = xm
+    return y
+
+
 def remove_clicks(x: np.ndarray, clicks: list[tuple[int, int]]) -> np.ndarray:
-    """Take the crackle (the part above 3 kHz) out of each click, with a smooth window."""
+    """Rebuild each click's samples from the voice around it (AR interpolation)."""
     if not clicks:
         return x
     from scipy import signal
-    sos = signal.butter(4, 3000, "high", fs=SR, output="sos")
     y = x.copy()
-    pad = int(0.005 * SR)
+    pad = int(0.0004 * SR)
+    ctx = int(0.012 * SR)
+    sos = signal.butter(4, 3000, "high", fs=SR, output="sos")
+    m = _mono(x).astype(np.float64)
     for a, b in clicks:
-        a0, b0 = max(0, a - pad), min(len(x), b + pad)
-        seg = x[a0:b0]
-        hp = signal.sosfiltfilt(sos, seg, axis=0)
-        w = np.hanning(b0 - a0)
-        w = w[:, None] if x.ndim == 2 else w
-        y[a0:b0] = seg - hp * w
+        # just the samples where the crackle is (the detector works in 2-ms blocks)
+        a0, b0 = max(0, a - 64), min(len(x), b + 64)
+        hp = np.abs(signal.sosfiltfilt(sos, m[a0:b0]))
+        hot = np.flatnonzero(hp > 0.25 * hp.max()) if len(hp) and hp.max() > 0 else np.array([], int)
+        if len(hot):
+            a, b = a0 + int(hot[0]), a0 + int(hot[-1]) + 1
+        lo, hi = max(0, a - pad), min(len(x), b + pad)
+        s0, s1 = max(0, lo - ctx), min(len(x), hi + ctx)
+        order = min(48, (s1 - s0 - (hi - lo)) // 6)
+        if order < 8:
+            continue
+        if x.ndim == 2:
+            for c in range(x.shape[1]):
+                y[s0:s1, c] = _ar_fill(x[s0:s1, c], lo - s0, hi - s0, order)
+        else:
+            y[s0:s1] = _ar_fill(x[s0:s1], lo - s0, hi - s0, order)
     return y
 
 
@@ -371,6 +659,67 @@ def deess(x: np.ndarray, p: dict, inst: np.ndarray | None = None) -> tuple[np.nd
 
 
 # ------------------------------------------------------------------- all
+def leak_model(est: np.ndarray, inst: np.ndarray) -> np.ndarray:
+    """The part of the music that leaked into a separated vocal, predicted from the music stem: per
+    frequency, the share of the music found in the vocal where nobody sings (a least-squares fit, so
+    a voice or breath in those moments does not count; it does not line up with the music)."""
+    from scipy import signal
+    nper, nov = 2048, 1536
+    em, im = _mono(est).astype(np.float64), _mono(inst).astype(np.float64)
+    _, _, E = signal.stft(em, nperseg=nper, noverlap=nov)
+    _, _, I = signal.stft(im, nperseg=nper, noverlap=nov)
+    lv = 10 * np.log10(np.mean(np.abs(E) ** 2, axis=0) + 1e-14)
+    loud = float(np.percentile(lv, 95))
+    absent = lv < loud - 25
+    if absent.sum() < 40:
+        absent = lv < np.percentile(lv, 30)
+    num = np.real(E[:, absent] * np.conj(I[:, absent])).sum(1)
+    den = (np.abs(I[:, absent]) ** 2).sum(1) + 1e-12
+    G = np.clip(num / den, 0.0, 1.0)
+    G = np.convolve(G, np.ones(5) / 5, mode="same")
+    ch = inst if inst.ndim == 2 else inst[:, None]
+    out = np.zeros(ch.shape, np.float64)
+    for c in range(ch.shape[1]):
+        _, _, S = signal.stft(ch[:, c].astype(np.float64), nperseg=nper, noverlap=nov)
+        _, y = signal.istft(S * G[:, None], nperseg=nper, noverlap=nov)
+        k = min(len(y), len(out))
+        out[:k, c] = y[:k]
+    return (out if inst.ndim == 2 else out[:, 0]).astype(np.float32)
+
+
+def octave_up(m: np.ndarray, f0: np.ndarray) -> np.ndarray:
+    """Per 10-ms frame: the voice is really an octave above the tracked pitch (a flip up into a
+    higher register that the tracker, which can't tell a pitch from its octave below, reads as the
+    same note). Then only every other harmonic of the tracked pitch is there."""
+    from scipy import signal
+    flag = np.zeros(len(f0), bool)
+    v = np.flatnonzero(~np.isnan(f0))
+    if not len(v):
+        return flag
+    nper = 2048
+    win = signal.windows.hann(nper)
+    hop = int(HOP * SR)
+    freqs = np.fft.rfftfreq(nper, 1 / SR)
+    for k in v:
+        c = k * hop
+        a = c - nper // 2
+        if a < 0 or a + nper > len(m):
+            continue
+        spec = np.abs(np.fft.rfft(m[a:a + nper] * win)) ** 2
+        F = f0[k]
+        h = np.arange(1, 9) * F
+        h = h[h < 8000]
+        if len(h) < 6:
+            continue
+        idx = np.clip(np.round(h / (SR / nper)).astype(int), 1, len(freqs) - 2)
+        pw = np.maximum(np.maximum(spec[idx - 1], spec[idx]), spec[idx + 1])
+        odd, even = pw[0::2].sum(), pw[1::2].sum()
+        flag[k] = 10 * np.log10(odd / (even + 1e-18) + 1e-18) < -15
+    # a single frame is noise; flips last a few frames
+    from scipy.ndimage import binary_opening
+    return binary_opening(flag, iterations=1)
+
+
 def voice_present(m: np.ndarray, f0: np.ndarray, inst: np.ndarray | None) -> np.ndarray:
     """Per 10-ms frame: someone is singing here (pitched, near the voice's own level, and not just
     the music leaking into a separated vocal). Nothing outside these frames is ever changed."""
@@ -390,10 +739,13 @@ def voice_present(m: np.ndarray, f0: np.ndarray, inst: np.ndarray | None) -> np.
 def repair(voc: np.ndarray, strength: str = "medium", progress=None,
            inst: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     """The repaired vocal (same shape and length) and what was done. ``inst``: the music it was
-    separated from (when there is any), so that nothing leaking from the music is taken for a fault."""
+    separated from (when there is any). The music that leaked into the vocal is predicted from it
+    and set aside first: only the voice is repaired, the leak goes back exactly as it was."""
     p = STRENGTHS.get(strength, STRENGTHS["medium"])
     progress = progress or (lambda f, msg: None)
-    x = np.asarray(voc, np.float32)
+    est = np.asarray(voc, np.float32)
+    leak = leak_model(est, inst) if inst is not None else None
+    x = est - leak if leak is not None else est
     im = _mono(inst).astype(np.float64) if inst is not None else None
     events: list[dict] = []
     progress(0.05, "Finding clicks")
@@ -405,9 +757,10 @@ def repair(voc: np.ndarray, strength: str = "medium", progress=None,
     f0_raw = pitch.track(_mono(x), SR)["f0"]
     progress(0.4, "Finding choppy spots")
     hop5 = int(0.005 * SR)
-    chops = find_chops(_mono(x), bridge(f0_raw, 15), _level_db(im, hop5) if im is not None else None, p)
+    f0_b = bridge(f0_raw, 15)
+    chops = find_chops(_mono(x), f0_b, _level_db(im, hop5) if im is not None else None, p)
     x = fill_dropouts(x, [(c["a"], c["b"]) for c in chops if c["fill"]])
-    x = lift_chops(x, [c for c in chops if not c["fill"]])
+    x = lift_chops(x, [c for c in chops if not c["fill"]], f0_b)
     for c in chops:
         ms = (c["b"] - c["a"]) / SR * 1000
         events.append({"time": round(c["a"] / SR, 2), "end": round(c["b"] / SR, 2),
@@ -415,14 +768,28 @@ def repair(voc: np.ndarray, strength: str = "medium", progress=None,
                        "detail": f"{ms:.0f} ms gap filled" if c["fill"]
                        else f"voice dipped {c['depth']:.0f} dB for {ms:.0f} ms, brought back up"})
     progress(0.5, "Fixing cracks")
-    f0 = bridge(pitch.track(_mono(x), SR)["f0"]) if chops else bridge(f0_raw)
+    f0 = bridge(f0_raw, 9)  # the notes are the same after the gaps are mended: no need to track again
     pres = voice_present(_mono(x), f0, inst)
     f0 = np.where(pres, f0, np.nan)
-    corr, cracks, smoothed = pitch_plan(f0, p)
-    x = apply_pitch(x, f0, corr)
+    up = octave_up(_mono(x).astype(np.float64), f0)
+    f0 = np.where(up, f0 * 2, f0)
+    f0s = f0.copy()
+    corr, cracks, smoothed = pitch_plan(f0, p, f0s, _mono(x).astype(np.float64))
+    # a short crack is rebuilt from the voice either side (like a gap); a longer one is shifted back
+    hop10 = int(HOP * SR)
+    short = [c for c in cracks if (c["k"][1] - c["k"][0]) * HOP <= p.get("crack_fill_s", 0.0)
+             and (c["octave"] or not p.get("fill_octave_only", 0))]
+    for c in short:
+        corr[max(0, c["k"][0] - 2):c["k"][1] + 2] = 0.0
+    x = apply_pitch(x, f0s, corr)
+    x = fill_dropouts(x, [(c["k"][0] * hop10 - int(0.005 * SR), c["k"][1] * hop10 + int(0.005 * SR)) for c in short])
+    for c in cracks:
+        c.pop("k"), c.pop("octave")
     events += cracks
     progress(0.85, "Softening harsh s sounds")
     x, ess = deess(x, p, inst)
+    if leak is not None:
+        x = x + leak
     events.sort(key=lambda e: e["time"])
     report = {"strength": strength, "events": events,
               "counts": {k: sum(e["kind"] == k for e in events) for k in ("crack", "chop", "dropout", "click")},

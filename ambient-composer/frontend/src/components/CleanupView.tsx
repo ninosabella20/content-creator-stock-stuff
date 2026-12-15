@@ -6,9 +6,9 @@ import { fmtTime } from "../util";
 import { Waveform } from "./Waveform";
 
 const STRENGTH_TEXT: Record<CleanStrength, string> = {
-  light: "Only obvious faults: the voice dropping out hard, big cracks, loud clicks.",
+  light: "Only the clearest faults: hard chops and gaps, big cracks (5+ semitones), loud clicks.",
   medium: "Choppy spots where the voice drops 7 dB or more mid-note, gaps, cracks, clicks and harsh “s” sounds.",
-  strong: "Also smaller dips (5 dB), smaller pitch slips, and smooths a jumpy auto-tune at note changes.",
+  strong: "Finds the most: also smaller dips (5 dB), and smooths a jumpy auto-tune where notes snap. Now and then it may touch a spot that was fine.",
 };
 const KIND_ICON: Record<CleanFix["kind"], string> = { crack: "♪", chop: "≈", dropout: "▮", click: "✦" };
 const KIND_NAME: Record<CleanFix["kind"], string> = { crack: "Voice crack", chop: "Choppy spot", dropout: "Gap", click: "Click" };
