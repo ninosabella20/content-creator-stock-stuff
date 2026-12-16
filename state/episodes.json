@@ -1155,6 +1155,56 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-15": {
+      "date": "2026-12-15",
+      "status": "published",
+      "run_id": "49839503124",
+      "updated_at": "2026-12-16T16:06:00+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 437.553,
+      "words": 1165,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/micron-apple-strike-8-5b-145544768.html",
+        "https://finance.yahoo.com/technology/articles/musk-wants-starlink-major-mobile-211012362.html",
+        "https://finance.yahoo.com/m/c4b87f47-b6d4-39f4-a79f-dba935b041bb/tesla-becomes-first-carmaker.html",
+        "https://finance.yahoo.com/m/e59fdd59-59fe-31d2-aafa-ab5c78b0d5fb/how-higher-grocery-prices.html",
+        "https://finance.yahoo.com/markets/stocks/articles/trump-labor-department-opens-401-192351634.html",
+        "https://finance.yahoo.com/healthcare/articles/unitedhealth-sets-2027-earnings-floor-232618414.html",
+        "https://finance.yahoo.com/energy/articles/ge-vernova-doubles-dividend-appoints-235000394.html",
+        "https://finance.yahoo.com/markets/stocks/articles/nucor-ceo-leon-topalian-retire-134001247.html",
+        "https://finance.yahoo.com/markets/stocks/articles/slb-apos-q4-results-likely-194037359.html",
+        "https://finance.yahoo.com/real-estate/articles/realty-income-announces-holding-company-210500431.html"
+      ],
+      "produced_at": "2026-12-16T16:05:49+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "HtW4gYOVoyU",
+        "url": "https://youtu.be/HtW4gYOVoyU",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "15 Dec 2026: S&P 500 Falls 1.27 Percent as Markets Slide",
+        "description": "The S&P 500 declined 1.27 percent on Tuesday, extending a weekly drop to 4.94 percent amid broad market pressure. Real Estate, Utilities, and Communication Services led relative performance, while Energy, Materials, and Industrials lagged. Major corporate updates included Micron's $8.5 billion Apple memory agreement and TSMC's $22.6 billion Texas campus expansion.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:10 Market Overview\n00:36 Information Technology: Micron Technology, Inc.\n01:12 Communication Services: SpaceX\n01:38 Consumer Discretionary: Tesla, Inc.\n02:12 Consumer Staples: Albertsons Companies Inc.\n02:44 Financials: The Goldman Sachs Group, Inc.\n03:13 Health Care: UnitedHealth Group Inc.\n03:45 Industrials: GE Vernova Inc.\n04:15 Materials: Nucor Corporation\n04:45 Energy: SLB\n05:13 Utilities\n05:44 Real Estate: Realty Income Corporation\n06:12 Geopolitical Intelligence\n06:48 The Takeaway\n\nSources\n• Information Technology: Micron Technology, Inc. (MU): Micron Secures $8.5 Billion Deal to Supply Apple with Modem Memory [Stocktwits, 2026-12-16] https://finance.yahoo.com/markets/stocks/articles/micron-apple-strike-8-5b-145544768.html\n• Communication Services: SpaceX (SPCX): Starlink Mobile Expansion Threatens Telecoms via Qualcomm Chip Deal [TIKR, 2026-12-15] https://finance.yahoo.com/technology/articles/musk-wants-starlink-major-mobile-211012362.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla Becomes First Carmaker To Win EU Approval For Self-Driving Software [Investor's Business Daily, 2026-12-15] https://finance.yahoo.com/m/c4b87f47-b6d4-39f4-a79f-dba935b041bb/tesla-becomes-first-carmaker.html\n• Consumer Staples: Albertsons Companies Inc. (ACI): Albertsons Prepares Turnaround Strategy as Higher Grocery Prices Press Stock to Lows [Barrons.com, 2026-12-15] https://finance.yahoo.com/m/e59fdd59-59fe-31d2-aafa-ab5c78b0d5fb/how-higher-grocery-prices.html\n• Financials: The Goldman Sachs Group, Inc. (GS): Labor Department rule expands private-market investments to 401(k) plans [TIKR, 2026-12-15] https://finance.yahoo.com/markets/stocks/articles/trump-labor-department-opens-401-192351634.html\n• Health Care: UnitedHealth Group Inc. (UNH): UnitedHealth Group Outlines 2027 Adjusted Earnings Floor Ahead of Expectations [Investing.com, 2026-12-15] https://finance.yahoo.com/healthcare/articles/unitedhealth-sets-2027-earnings-floor-232618414.html\n• Industrials: GE Vernova Inc. (GEV): GE Vernova Doubles Quarterly Dividend to $1.00 and Names CEO Scott Strazik Board Chair [Business Wire, 2026-12-15] https://finance.yahoo.com/energy/articles/ge-vernova-doubles-dividend-appoints-235000394.html\n• Materials: Nucor Corporation (NUE): Nucor CEO Leon Topalian to Retire, Successor Named [MT Newswires, 2026-12-15] https://finance.yahoo.com/markets/stocks/articles/nucor-ceo-leon-topalian-retire-134001247.html\n• Energy: SLB (SLB): SLB Q4 Results Expected at Low End of Guidance Amid North American Weakness [MT Newswires, 2026-12-15] https://finance.yahoo.com/markets/stocks/articles/slb-apos-q4-results-likely-194037359.html\n• Utilities: no standout verified development\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-15",
+        "date": "2026-12-15",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-15/market-brief-daily-2026-12-15.mp3",
+        "mp3_bytes": 7138061,
+        "duration": 438
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
