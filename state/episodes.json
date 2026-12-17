@@ -1205,6 +1205,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-16": {
+      "date": "2026-12-16",
+      "status": "published",
+      "run_id": "50005908956",
+      "updated_at": "2026-12-17T08:15:33+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 633.866,
+      "words": 1667,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/apple-just-picked-micron-memory-030302543.html",
+        "https://finance.yahoo.com/technology/ai/articles/google-pay-record-1-billion-025025727.html",
+        "https://finance.yahoo.com/real-estate/articles/homebuilder-confidence-falls-nearly-15-202101561.html",
+        "https://finance.yahoo.com/markets/stocks/articles/imperial-brands-shares-hit-multiyear-095500224.html",
+        "https://finance.yahoo.com/economy/policy/articles/trump-jpmorgan-suit-drops-jamie-172236302.html",
+        "https://finance.yahoo.com/markets/stocks/articles/why-pfizer-stock-keeps-dropping-184617838.html",
+        "https://finance.yahoo.com/m/81e1730e-b42a-3292-8ce5-68193a0f334b/how-more-new-planes-spell.html",
+        "https://finance.yahoo.com/markets/stocks/articles/steel-dynamics-expects-higher-q4-215023138.html",
+        "https://finance.yahoo.com/energy/articles/chevron-cvx-gets-texas-approval-021647108.html",
+        "https://finance.yahoo.com/energy/articles/entergy-wins-louisiana-approval-seven-005914747.html",
+        "https://finance.yahoo.com/real-estate/articles/realty-income-o-reorganizing-upreit-220807761.html"
+      ],
+      "produced_at": "2026-12-17T08:15:23+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "FpC-ai1rq48",
+        "url": "https://youtu.be/FpC-ai1rq48",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "16 Dec 2026: Tech Leads S&P 500 Up 1.1% on Wednesday, Down 3.95% on Week",
+        "description": "U.S. stocks staged a tech-led relief rally on Wednesday, lifting the S&P 500 by 1.1 percent as chipmakers rebounded on trade hopes and strong earnings. Meanwhile, geopolitical developments highlighted transatlantic trade discussions and supply chain localization.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:14 Market Overview\n00:48 Information Technology: Micron Technology, Inc.\n01:34 Communication Services: Alphabet Inc.\n02:20 Consumer Discretionary: National Association of Home Builders\n03:02 Consumer Staples: Imperial Brands PLC\n03:49 Financials: JPMorgan Chase & Co.\n04:34 Health Care: Pfizer Inc.\n05:19 Industrials: Heico Corporation\n06:03 Materials: Steel Dynamics, Inc.\n06:46 Energy: Chevron Corporation\n07:33 Utilities: Entergy Corporation\n08:17 Real Estate: Realty Income Corporation\n09:07 Geopolitical Intelligence\n10:01 The Takeaway\n\nSources\n• Information Technology: Micron Technology, Inc. (MU): Apple Commits $8.5 Billion to Micron for Virginia Memory Chip Supply [Motley Fool, 2026-12-17] https://finance.yahoo.com/markets/stocks/articles/apple-just-picked-micron-memory-030302543.html\n• Communication Services: Alphabet Inc. (GOOG): Google to Pay Record $1 Billion FTC Settlement Over Gemini AI Child Rollout [Benzinga, 2026-12-17] https://finance.yahoo.com/technology/ai/articles/google-pay-record-1-billion-025025727.html\n• Consumer Discretionary: National Association of Home Builders (LEN): US Homebuilder Confidence Slumps to Near 15-Year Low Amid Costs [MT Newswires, 2026-12-16] https://finance.yahoo.com/real-estate/articles/homebuilder-confidence-falls-nearly-15-202101561.html\n• Consumer Staples: Imperial Brands PLC (IMB.L): Altria and Japan Tobacco Make $37 Billion Acquisition Bid for Imperial Brands [The Wall Street Journal, 2026-12-16] https://finance.yahoo.com/markets/stocks/articles/imperial-brands-shares-hit-multiyear-095500224.html\n• Financials: JPMorgan Chase & Co. (JPM): Trump's lawsuit against JPMorgan drops Jamie Dimon as defendant [Banking Dive, 2026-12-15] https://finance.yahoo.com/economy/policy/articles/trump-jpmorgan-suit-drops-jamie-172236302.html\n• Health Care: Pfizer Inc. (PFE): Pfizer Drops on Soft 2027 Outlook and Patent Expirations [Motley Fool, 2026-12-16] https://finance.yahoo.com/markets/stocks/articles/why-pfizer-stock-keeps-dropping-184617838.html\n• Industrials: Heico Corporation (HEI): Heico Reports Fiscal Q4 Earnings and Sales Above Wall Street Expectations [Barrons.com, 2026-12-16] https://finance.yahoo.com/m/81e1730e-b42a-3292-8ce5-68193a0f334b/how-more-new-planes-spell.html\n• Materials: Steel Dynamics, Inc. (STLD): Steel Dynamics Expects Q4 Earnings Below Consensus [MT Newswires, 2026-12-16] https://finance.yahoo.com/markets/stocks/articles/steel-dynamics-expects-higher-q4-215023138.html\n• Energy: Chevron Corporation (CVX): Chevron Receives Texas Approval for Massive Power Plant in Permian Basin [Simply Wall St., 2026-12-17] https://finance.yahoo.com/energy/articles/chevron-cvx-gets-texas-approval-021647108.html\n• Utilities: Entergy Corporation (ETR): Entergy Wins Louisiana Approval for Seven Gas Plants to Serve Meta Data Center [MT Newswires, 2026-12-17] https://finance.yahoo.com/energy/articles/entergy-wins-louisiana-approval-seven-005914747.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-16",
+        "date": "2026-12-16",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-16/market-brief-daily-2026-12-16.mp3",
+        "mp3_bytes": 10279040,
+        "duration": 634
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
