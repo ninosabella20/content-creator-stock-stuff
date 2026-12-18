@@ -1256,6 +1256,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-17": {
+      "date": "2026-12-17",
+      "status": "published",
+      "run_id": "50252891975",
+      "updated_at": "2026-12-18T08:12:38+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 494.721,
+      "words": 1291,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/micron-technology-q1-earnings-call-001227600.html",
+        "https://finance.yahoo.com/media-advertising/articles/applovin-could-accelerate-access-big-200000136.html",
+        "https://finance.yahoo.com/economy/policy/articles/amazon-faces-nyc-delivery-curbs-232854571.html",
+        "https://finance.yahoo.com/markets/stocks/articles/imperial-brands-lse-imb-draws-232004172.html",
+        "https://finance.yahoo.com/markets/stocks/articles/blackrocks-1b-asia-private-credit-215154636.html",
+        "https://finance.yahoo.com/markets/stocks/articles/pfizer-stock-dropped-nearly-5-000005613.html",
+        "https://finance.yahoo.com/technology/articles/rtx-apos-raytheon-wins-1-144309403.html",
+        "https://finance.yahoo.com/markets/stocks/articles/nucor-announces-guidance-fourth-quarter-123000014.html",
+        "https://finance.yahoo.com/m/3746bee7-2792-3bdd-999f-3f96e4bee807/exxonmobil%2C-partners-reach.html",
+        "https://finance.yahoo.com/energy/articles/metas-data-center-richland-parish-005000384.html",
+        "https://finance.yahoo.com/media-advertising/articles/fluent-partners-public-storage-turn-140000181.html"
+      ],
+      "produced_at": "2026-12-18T08:12:28+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "MGeYsFjwEOs",
+        "url": "https://youtu.be/MGeYsFjwEOs",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "17 Dec 2026: S&P 500 Surges 3.3% in Broad Risk-On Rally Led by Tech",
+        "description": "Wall Street surged on Thursday as the S&P 500 jumped 3.30 percent, powered by a massive rebound across AI and mega-cap technology shares after Nvidia surged nearly 12 percent. Energy also rebounded strongly as crude prices spiked 4 percent following Middle East tanker attacks.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:11 Market Overview\n00:45 Information Technology: Micron Technology, Inc.\n01:21 Communication Services: Criteo S.A.\n01:56 Consumer Discretionary: Amazon.com, Inc.\n02:26 Consumer Staples: Imperial Brands PLC\n03:01 Financials: BlackRock, Inc.\n03:35 Health Care: Pfizer Inc.\n04:07 Industrials: RTX Corporation\n04:44 Materials: Nucor Corporation\n05:16 Energy: Exxon Mobil Corporation\n05:49 Utilities: Entergy Corporation\n06:22 Real Estate: Public Storage\n07:01 Geopolitical Intelligence\n07:37 The Takeaway\n\nSources\n• Information Technology: Micron Technology, Inc. (MU): Micron Posts Record Q1 Revenue of $63.6B but Shares Drop on Outlook [MarketBeat, 2026-12-18] https://finance.yahoo.com/markets/stocks/articles/micron-technology-q1-earnings-call-001227600.html\n• Communication Services: Criteo S.A. (CRTO): AppLovin Proposes $1.5 Billion Acquisition of Criteo to Accelerate Retail and Brand Advertising [Proactive, 2026-12-17] https://finance.yahoo.com/media-advertising/articles/applovin-could-accelerate-access-big-200000136.html\n• Consumer Discretionary: Amazon.com, Inc. (AMZN): NYC Council Passes Delivery Protection Act Restricting Amazon's Subcontracted Courier Model [Investing.com, 2026-12-17] https://finance.yahoo.com/economy/policy/articles/amazon-faces-nyc-delivery-curbs-232854571.html\n• Consumer Staples: Imperial Brands PLC (IMB.L): Altria and Japan Tobacco Submit $37 Billion Joint Takeover Proposal for Imperial Brands [Simply Wall St., 2026-12-17] https://finance.yahoo.com/markets/stocks/articles/imperial-brands-lse-imb-draws-232004172.html\n• Financials: BlackRock, Inc. (BLK): BlackRock Asia Private Credit Fund Closes Extended Window Without New Deals [Benzinga Private Markets, 2026-12-17] https://finance.yahoo.com/markets/stocks/articles/blackrocks-1b-asia-private-credit-215154636.html\n• Health Care: Pfizer Inc. (PFE): Pfizer Shares Tumble on Weak 2027 Outlook Highlighting $5B Patent Cliff [Benzinga, 2026-12-18] https://finance.yahoo.com/markets/stocks/articles/pfizer-stock-dropped-nearly-5-000005613.html\n• Industrials: RTX Corporation (RTX): RTX Unit Secures $1.9 Billion Patriot Air Defense Contract for Germany [MT Newswires, 2026-12-17] https://finance.yahoo.com/technology/articles/rtx-apos-raytheon-wins-1-144309403.html\n• Materials: Nucor Corporation (NUE): Nucor Issues Strong Q4 Guidance of $6.70 to $6.80 EPS Alongside Leadership Succession [PR Newswire, 2026-12-17] https://finance.yahoo.com/markets/stocks/articles/nucor-announces-guidance-fourth-quarter-123000014.html\n• Energy: Exxon Mobil Corporation (XOM): ExxonMobil and Partners Sanction $13.85 Billion Papua LNG Project [The Wall Street Journal, 2026-12-18] https://finance.yahoo.com/m/3746bee7-2792-3bdd-999f-3f96e4bee807/exxonmobil%2C-partners-reach.html\n• Utilities: Entergy Corporation (ETR): Louisiana Regulators Approve Entergy Infrastructure and Seven Gas Plants for Meta Data Center [PR Newswire, 2026-12-17] https://finance.yahoo.com/energy/articles/metas-data-center-richland-parish-005000384.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-17",
+        "date": "2026-12-17",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-17/market-brief-daily-2026-12-17.mp3",
+        "mp3_bytes": 8052566,
+        "duration": 495
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
