@@ -1307,6 +1307,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-18": {
+      "date": "2026-12-18",
+      "status": "published",
+      "run_id": "50462807819",
+      "updated_at": "2026-12-19T08:11:19+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 570.948,
+      "words": 1470,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/micron-mu-stock-sinks-q1-231422973.html",
+        "https://finance.yahoo.com/technology/ai/articles/t-pay-15-million-settle-184918716.html",
+        "https://finance.yahoo.com/real-estate/articles/gencom-acquires-sheraton-grand-chicago-222500959.html",
+        "https://finance.yahoo.com/markets/stocks/articles/block-merger-now-schumer-pushes-201010084.html",
+        "https://finance.yahoo.com/m/68f0dd87-f231-3a9e-85a4-e3794c6174d6/how-two-citigroup-employees.html",
+        "https://finance.yahoo.com/m/887a4b58-d384-30db-9caf-e9c1984f2ad8/novo-wins-approval-for.html",
+        "https://finance.yahoo.com/markets/stocks/articles/boeing-asset-deal-altering-investment-151209792.html",
+        "https://finance.yahoo.com/markets/stocks/articles/nucor-issues-q4-earnings-outlook-125146340.html",
+        "https://finance.yahoo.com/energy/articles/venture-global-vg-locks-20-211438762.html",
+        "https://finance.yahoo.com/energy/articles/south-korea-approves-another-7-100000725.html",
+        "https://finance.yahoo.com/real-estate/articles/realty-income-o-reorganizing-upreit-220807761.html"
+      ],
+      "produced_at": "2026-12-19T08:11:10+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "8X3H7ftmKIg",
+        "url": "https://youtu.be/8X3H7ftmKIg",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "18 Dec 2026: S&P 500 Reclaims 7,300 in Best Three-Day Stretch Since…",
+        "description": "U.S. equities closed the week higher, with the S&P 500 advancing 1.15 percent on Friday and 3.13 percent for the week. The rally was driven by a robust rebound in the artificial intelligence trade, technology, and energy sectors.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:11 Market Overview\n00:59 Information Technology: Micron Technology, Inc.\n01:44 Communication Services: AT&T Inc.\n02:20 Consumer Discretionary: Marriott International, Inc.\n03:03 Consumer Staples: DoorDash, Inc.\n03:42 Financials: Citigroup Inc.\n04:24 Health Care: Novo Nordisk A/S\n04:58 Industrials: Archer Aviation Inc.\n05:38 Materials: Nucor Corporation\n06:13 Energy: Venture Global LNG, Inc.\n06:52 Utilities: NextEra Energy, Inc.\n07:33 Real Estate: Realty Income Corporation\n08:12 Geopolitical Intelligence\n09:02 The Takeaway\n\nSources\n• Information Technology: Micron Technology, Inc. (MU): Micron Technology Reports Record Q1 Revenue Amid Peak Cycle Fears [Simply Wall St., 2026-12-18] https://finance.yahoo.com/markets/stocks/articles/micron-mu-stock-sinks-q1-231422973.html\n• Communication Services: AT&T Inc. (T): AT&T Agrees to $15 Million Settlement Over FCC Data Breach Probe [MT Newswires, 2026-12-18] https://finance.yahoo.com/technology/ai/articles/t-pay-15-million-settle-184918716.html\n• Consumer Discretionary: Marriott International, Inc. (MAR): Gencom Acquires Sheraton Grand Chicago Riverwalk from Marriott [Business Wire, 2026-12-18] https://finance.yahoo.com/real-estate/articles/gencom-acquires-sheraton-grand-chicago-222500959.html\n• Consumer Staples: DoorDash, Inc. (DASH): Lawmakers Push FTC to Block DoorDash's Acquisition of Instacart [TIKR, 2026-12-18] https://finance.yahoo.com/markets/stocks/articles/block-merger-now-schumer-pushes-201010084.html\n• Financials: Citigroup Inc. (C): Citigroup Implicated in Czech Steel Mill Scheme [The Wall Street Journal, 2026-12-18] https://finance.yahoo.com/m/68f0dd87-f231-3a9e-85a4-e3794c6174d6/how-two-citigroup-employees.html\n• Health Care: Novo Nordisk A/S (NVO): Novo Nordisk Wins FDA Approval for Next-Generation Weight-Loss Drug Glemway [Investor's Business Daily, 2026-12-18] https://finance.yahoo.com/m/887a4b58-d384-30db-9caf-e9c1984f2ad8/novo-wins-approval-for.html\n• Industrials: Archer Aviation Inc. (ACHR): Archer Aviation Closes Boeing Asset Deal and Secures UAE Design Approval [Simply Wall St., 2026-12-18] https://finance.yahoo.com/markets/stocks/articles/boeing-asset-deal-altering-investment-151209792.html\n• Materials: Nucor Corporation (NUE): Nucor Issues Q4 2026 Earnings Guidance of $6.70 to $6.80 Per Share [MT Newswires, 2026-12-17] https://finance.yahoo.com/markets/stocks/articles/nucor-issues-q4-earnings-outlook-125146340.html\n• Energy: Venture Global LNG, Inc. (VG): Venture Global Signs 20-Year LNG Supply Agreement with PetroChina [Simply Wall St., 2026-12-18] https://finance.yahoo.com/energy/articles/venture-global-vg-locks-20-211438762.html\n• Utilities: NextEra Energy, Inc. (NEE): South Korea Approves $7.6 Billion for Texas Natural Gas Power Plant Project [Oilprice.com, 2026-12-18] https://finance.yahoo.com/energy/articles/south-korea-approves-another-7-100000725.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-18",
+        "date": "2026-12-18",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-18/market-brief-daily-2026-12-18.mp3",
+        "mp3_bytes": 9272243,
+        "duration": 571
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
