@@ -13,7 +13,7 @@ pulse; two leitmotifs (A and B) restated across cues in different keys, tempi an
 instrumentation; mixed WAV/MP3/FLAC files; 0:51–2:12 per cue (9:23 in total). It is a sketch
 orchestra, not a stand-in for a real recording – see limitations.
 
-## Automated tests (`python -m pytest -q`) – 106 passed, 2 skipped (before the Editor song-parts tests; those 4 pass on their own)
+## Automated tests (`python -m pytest -q`) – 117 passed, 2 skipped
 
 (In one full run `test_album_flow_to_upload_kit` failed once with the plan still empty right after
 its job reported done, and passed when run again on its own: a timing race under load in the album
