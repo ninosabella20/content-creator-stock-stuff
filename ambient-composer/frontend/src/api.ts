@@ -1,4 +1,4 @@
-import type { EditorListItem, EditorSession, CleanKind, CleanSong, CleanStrength, AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { EdPart, EditorListItem, EditorSession, CleanKind, CleanSong, CleanStrength, AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -258,7 +258,7 @@ export const singApi = {
 };
 
 const ED = (id: string) => `/api/editor/${id}`;
-export type EditorPatch = Partial<Pick<EditorSession, "name" | "bpm" | "offset" | "beats_per_bar" | "beat_gain" | "tracks" | "settings">> & {
+export type EditorPatch = Partial<Pick<EditorSession, "name" | "bpm" | "offset" | "beats_per_bar" | "beat_gain" | "tracks" | "settings" | "cuts">> & {
   key?: { tonic: number | null; mode: "major" | "minor" | null };
   samples?: { id: string; name?: string; root?: number }[];
 };
@@ -278,6 +278,8 @@ export const editorApi = {
     fetch(ED(id), { method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   remove: (id: string) => req<{ ok: boolean }>("DELETE", ED(id)),
   duplicate: (id: string) => req<EditorSession>("POST", `${ED(id)}/duplicate`),
+  parts: (id: string, bpm: number, offset: number, beatsPerBar: number) =>
+    req<{ parts: EdPart[] }>("GET", `${ED(id)}/parts?bpm=${bpm}&offset=${offset}&beats_per_bar=${beatsPerBar}`),
   mix: (id: string, wav: Blob) => {
     const fd = new FormData();
     fd.append("file", wav, "mix.wav");

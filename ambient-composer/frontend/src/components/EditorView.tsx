@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { albumApi, editorApi, type EditorPatch } from "../api";
-import { DEFAULT_STYLE, Engine, renderMix } from "../editor/engine";
+import { cutSeconds, DEFAULT_STYLE, Engine, renderMix } from "../editor/engine";
 import { DRUM_PATTERNS, PROGRESSIONS, drumPattern, groovable, progression, roleMap } from "../editor/patterns";
 import { GROUPS, INST, INSTRUMENTS, isKit, kitRows, type Piece } from "../editor/synth";
 import { usePlayer } from "../player";
-import type { AlbumSource, EdInstrument, EdSample, EdKey, EdNote, EdPlay, EdStyle, EdTrack, EditorListItem, EditorSession } from "../types";
+import type { AlbumSource, EdInstrument, EdPart, EdSample, EdKey, EdNote, EdPlay, EdStyle, EdTrack, EditorListItem, EditorSession } from "../types";
 import { fmtTime, trackColor } from "../util";
-import { Overview } from "./editor/Overview";
+import { Overview, partColor } from "./editor/Overview";
 import { newId, PianoRoll, type ChordKind, type RollHandle } from "./editor/PianoRoll";
 import { SoundPicker, soundName } from "./editor/SoundPicker";
 
@@ -138,11 +138,36 @@ interface Doc {
   key: EdKey;
   beat_gain: number;
   tracks: EdTrack[];
+  cuts: [number, number][];
 }
 const docOf = (s: EditorSession): Doc => ({
   name: s.name, bpm: s.bpm, offset: s.offset, beats_per_bar: s.beats_per_bar, key: s.key, beat_gain: s.beat_gain,
-  tracks: s.tracks.map((t) => ({ ...t, style: { ...DEFAULT_STYLE, ...t.style } })),
+  tracks: s.tracks.map((t) => ({ ...t, style: { ...DEFAULT_STYLE, ...t.style } })), cuts: s.cuts ?? [],
 });
+
+// ---- cut-out ranges (beats): kept sorted and merged
+type Range = [number, number];
+function mergeRanges(rs: Range[]): Range[] {
+  const out: Range[] = [];
+  for (const [a, b] of [...rs].sort((x, y) => x[0] - y[0])) {
+    if (b - a < 1e-6) continue;
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 1e-6) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+function subtractRange(rs: Range[], [a, b]: Range): Range[] {
+  return mergeRanges(rs.flatMap(([x, y]): Range[] => {
+    if (y <= a || x >= b) return [[x, y]];
+    const keep: Range[] = [];
+    if (x < a) keep.push([x, a]);
+    if (y > b) keep.push([b, y]);
+    return keep;
+  }));
+}
+const overlaps = (rs: Range[], [a, b]: Range) => rs.some(([x, y]) => x < b - 1e-6 && y > a + 1e-6);
+const covers = (rs: Range[], [a, b]: Range) => rs.some(([x, y]) => x <= a + 1e-6 && y >= b - 1e-6);
 
 const SNAPS: { v: number; label: string }[] = [
   { v: 4, label: "1 bar" }, { v: 2, label: "1/2" }, { v: 1, label: "1/4" }, { v: 0.5, label: "1/8" },
@@ -201,6 +226,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
   const [view, setView] = useState<[number, number]>([0, 16]);
   const [saving, setSaving] = useState<"saved" | "saving" | "error">("saved");
   const [adding, setAdding] = useState(false);
+  const [parts, setParts] = useState<EdPart[] | null>(null);
   const [exp, setExp] = useState<{ busy: boolean; progress: number; err?: string }>({ busy: false, progress: 0 });
   const [, setTick] = useState(0);
   const lastEdit = useRef(0);
@@ -237,6 +263,22 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
       eng.close();
     };
   }, [eid]);
+
+  // the beat's parts, on the current grid (found again when the tempo or bar 1 changes)
+  const grid = doc ? `${doc.bpm}|${doc.offset}|${doc.beats_per_bar}` : "";
+  useEffect(() => {
+    if (!grid) return;
+    const [bpm, offset, bpb] = grid.split("|").map(Number);
+    let dead = false;
+    setParts(null);
+    const t = window.setTimeout(() => {
+      editorApi.parts(eid, bpm, offset, bpb).then((r) => !dead && setParts(r.parts)).catch(() => !dead && setParts([]));
+    }, 600);
+    return () => {
+      dead = true;
+      window.clearTimeout(t);
+    };
+  }, [eid, grid]);
 
   // the engine always plays the latest version
   useEffect(() => {
@@ -374,6 +416,12 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
     if (engine.current.playing) play(engine.current.position());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loopOn, loop, metro]);
+  // parts cut or brought back while playing: heard straight away
+  const cutKey = JSON.stringify(doc?.cuts ?? []);
+  useEffect(() => {
+    if (engine.current.playing) play(engine.current.position());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cutKey]);
 
   // keyboard: space, undo, redo
   useEffect(() => {
@@ -601,6 +649,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
         <div className="ed-lanes">
           <div className="ed-heads">
             <div className="ed-head-ruler muted small">Bars</div>
+            <div className="ed-head-parts muted small" title="The beat's parts, found by listening. Click one to choose it.">Parts</div>
             <div className="ed-head-beat">
               <span>Beat</span>
               <span className="muted small">{sess.source.kind === "beat" ? "from Beat Maker" : sess.source.filename ?? ""}</span>
@@ -619,14 +668,18 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
           <Overview
             duration={sess.duration} bpm={doc.bpm} offset={doc.offset} beatsPerBar={doc.beats_per_bar} peaks={peaks}
             tracks={doc.tracks} colors={colors} selected={sel} view={view} loop={loopBeats}
+            parts={parts} cuts={doc.cuts} sel={loop}
             playing={playing} getPos={getPos} onSeek={seekBeat}
             onLoop={(l) => { setLoop(l); setLoopOn(true); }}
+            onPart={(pt) => setLoop([pt.a, pt.b])}
             onShow={(b, tid) => {
               if (tid) setSel(tid);
               roll.current?.scrollToBeat(Math.max(0, b - (view[1] - view[0]) / 3));
             }}
           />
         </div>
+        <CutBar doc={doc} duration={sess.duration} sel={loop} parts={parts} totalBeats={totalBeats}
+          onCuts={(cuts) => edit((d) => ({ ...d, cuts }))} onSelect={(l) => setLoop(l)} />
         <div className="row" style={{ marginTop: 10 }}>
           {!adding ? (
             <button className="btn small" onClick={() => setAdding(true)} disabled={doc.tracks.length >= 24}>+ Add instrument</button>
@@ -782,7 +835,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
               track={track} kit={kit} color={colors[track.id]} ghosts={ghosts} bpm={doc.bpm} offset={doc.offset}
               beatsPerBar={doc.beats_per_bar} totalBeats={totalBeats} duration={sess.duration} peaks={peaks}
               keyInfo={doc.key} snap={snap} zoom={zoom} inKey={inKey && doc.key.tonic != null} chord={chord}
-              playing={playing} getPos={getPos} loop={loopBeats}
+              playing={playing} getPos={getPos} loop={loopBeats} cuts={doc.cuts}
               onBegin={begin}
               onNotes={(notes: EdNote[]) => setTrack(track.id, (t) => ({ ...t, notes }), false)}
               onAudition={(pp, v) => engine.current.audition(track, pp, v ?? 0.8, Math.max(0.5, snap))}
@@ -807,7 +860,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
         <div className="row">
           <div>
             <h3 style={{ margin: 0 }}>Export</h3>
-            <div className="muted small">The beat with every track mixed in, exactly as you hear it.</div>
+            <div className="muted small">The beat with every track mixed in, exactly as you hear it{doc.cuts.length ? ", without the parts you cut out" : ""}.</div>
           </div>
           <button className="btn primary" style={{ marginLeft: "auto" }} disabled={exp.busy || !ready} onClick={exportMix}>
             {exp.busy ? `Rendering… ${Math.round(exp.progress * 100)}%` : sess.mixed ? "Export again" : "Export song"}
@@ -866,5 +919,71 @@ function Fill({ drums, bars, make, onFill }: {
       )}
       <button className="btn tiny ghost" onClick={() => setOpen(false)}>×</button>
     </span>
+  );
+}
+
+/** Keep or remove parts of the beat: acts on the chosen bars (a part clicked in the strip, or bars dragged
+ *  along the ruler). Cut parts are skipped when playing and left out of the export. */
+function CutBar({ doc, duration, sel, parts, totalBeats, onCuts, onSelect }: {
+  doc: Doc; duration: number; sel: [number, number] | null; parts: EdPart[] | null; totalBeats: number;
+  onCuts: (c: Range[]) => void; onSelect: (l: [number, number] | null) => void;
+}) {
+  const bpb = doc.beats_per_bar;
+  const spb = 60 / doc.bpm;
+  const first = Math.min(0, -Math.ceil(doc.offset / spb / bpb) * bpb);
+  const last = Math.ceil(totalBeats / bpb) * bpb;
+  const end = Math.ceil(((duration - doc.offset) / spb) / bpb) * bpb; // the last bar's end
+  const bars = ([a, b]: Range) => {
+    const x = Math.floor(a / bpb) + 1;
+    const y = Math.ceil(b / bpb);
+    if (a <= Math.max(first, 0) + 1e-6 && x <= 1 && b >= end - 1e-6) return "the whole song";
+    if (a <= first + 1e-6 && first < 0 && x <= 1) return y <= 0 ? "the lead-in" : `the start to bar ${y}`;
+    if (b >= end - 1e-6) return x >= Math.ceil(end / bpb) ? `bar ${x} (the end)` : `bar ${x} to the end`;
+    return x === y ? `bar ${x}` : `bars ${x}–${y}`;
+  };
+  const gone = cutSeconds({ ...doc, duration }).reduce((m, [a, b]) => m + b - a, 0);
+  const part = sel && parts?.find((p) => Math.abs(p.a - sel[0]) < 1e-6 && Math.abs(p.b - sel[1]) < 1e-6);
+  const name = sel ? `${part ? `${part.label === "Intro" || part.label === "Outro" ? "The " + part.label.toLowerCase() : "Part " + part.label} (${bars(sel)})` : bars(sel)}` : "";
+  const lastPart = (!!sel && !covers(doc.cuts, sel) && mergeRanges([...doc.cuts, sel]).some(([a, b]) => a <= first + 1e-6 && b >= last - 1e-6));
+  return (
+    <div className="ed-cutbar">
+      <div className="row">
+        <strong>Song parts</strong>
+        {sel ? (
+          <>
+            <span className="ed-cut-sel">{part && <span className="dot" style={{ background: partColor(part.label) }} />}{name}</span>
+            {!covers(doc.cuts, sel) && (
+              <button className="btn small danger" disabled={lastPart} title={lastPart ? "That would leave nothing of the song" : "Leave these bars out of the song"}
+                onClick={() => onCuts(mergeRanges([...doc.cuts, sel]))}>✂ Remove</button>
+            )}
+            {overlaps(doc.cuts, sel) && (
+              <button className="btn small" onClick={() => onCuts(subtractRange(doc.cuts, sel))}>↺ Bring back</button>
+            )}
+            <button className="btn small ghost" title="Remove everything before and after these bars"
+              onClick={() => onCuts(mergeRanges([[first, sel[0]], [sel[1], last]]))}>Keep only these</button>
+            <button className="btn tiny ghost" onClick={() => onSelect(null)} title="Clear the choice">×</button>
+          </>
+        ) : (
+          <span className="muted small">Click a part in the coloured strip, or drag along the bar numbers, to choose bars to keep or remove.</span>
+        )}
+        <span className="muted small" style={{ marginLeft: "auto" }}>
+          Song length {gone > 0.05 ? <><s>{fmtTime(duration)}</s> → <b>{fmtTime(duration - gone)}</b></> : fmtTime(duration)}
+        </span>
+      </div>
+      {doc.cuts.length > 0 && (
+        <div className="row tight ed-cuts">
+          <span className="muted small">Removed:</span>
+          {doc.cuts.map((c) => (
+            <span key={`${c[0]}-${c[1]}`} className="chip ed-cut-chip">
+              <button className="link" onClick={() => onSelect([Math.max(first, c[0]), Math.min(last, c[1])])} title="Choose these bars">
+                {bars([Math.max(first, c[0]), Math.min(last, c[1])])}
+              </button>
+              <button className="link" title="Bring back" onClick={() => onCuts(subtractRange(doc.cuts, c))}>↺</button>
+            </span>
+          ))}
+          <button className="btn tiny ghost" onClick={() => onCuts([])}>Bring everything back</button>
+        </div>
+      )}
+    </div>
   );
 }

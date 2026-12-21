@@ -731,9 +731,17 @@ export interface EditorSession {
   key: EdKey;
   beat_gain: number;
   tracks: EdTrack[];
+  /** Stretches of the beat left out of the song: [from, to) in beats from bar 1. */
+  cuts?: [number, number][];
   mixed: { at: number; duration: number; note: string | null } | null;
   settings?: { snap?: number; zoom?: number; in_key?: boolean };
   samples?: EdSample[];
+}
+/** A part of the beat found by listening (on bar lines; beats from bar 1). */
+export interface EdPart {
+  a: number;
+  b: number;
+  label: string;
 }
 export interface EditorListItem {
   id: string;

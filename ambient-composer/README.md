@@ -110,10 +110,18 @@ Add your own instruments on top of a beat and place every note yourself. Open it
   down / up-and-down, or repeated (hi-hat rolls, stabs) at 1/4 to 1/32 notes or triplets; swing on
   8ths or 16ths; humanize (small timing and loudness changes); note length (short to long); soft
   start; octave; tone (darker to brighter); reverb; echo; volume; left/right; mute and solo.
+- **Keep or remove parts of the beat.** The strip under the bar numbers shows the beat's parts, found
+  by listening (where the sound, chords, loudness or drums change for a while), on bar lines: *Intro*,
+  *A*, *B*, *A* again, *Outro*… Click a part, or drag along the bar numbers to choose any bars, then
+  *✂ Remove* (left out of the song), *Keep only these* (everything before and after goes), or *↺ Bring
+  back*. Removed bars are shown dark and hatched, playback jumps over them, and the export leaves them
+  out: the kept parts are joined back to back on the bar line, with a 12-ms crossfade so there's no
+  click. Notes you placed in a removed part go with it; the song's new length is shown. Undo works, and
+  nothing is deleted from the beat itself, so anything removed can be brought back.
 - **Listening.** Play from anywhere, loop chosen bars (drag along the bar numbers), click track on
   or off, the beat's own volume. Every change is heard straight away and saved automatically, with
   undo and redo (⌘Z / ⇧⌘Z).
-- **Export** renders the beat and every track offline, with the same code that plays it in the
+- **Export** renders the beat (without the parts you removed) and every track offline, with the same code that plays it in the
   browser, so the file sounds exactly like what you heard. It comes as MP3 (320 kbps), WAV or FLAC. If
   the mix would clip, the whole mix is turned down a little instead (the page says by how much). The
   beat itself is kept at its own level unless you change the *Beat* slider.

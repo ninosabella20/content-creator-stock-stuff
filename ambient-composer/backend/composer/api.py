@@ -681,6 +681,14 @@ def editor_patch(eid: str, body: dict = Body(...)):
         raise HTTPException(400, str(e))
 
 
+@app.get("/api/editor/{eid}/parts")
+def editor_parts(eid: str, bpm: float, offset: float, beats_per_bar: int = 4):
+    d = _ed(eid)
+    if not (40 <= bpm <= 220 and -4 <= offset <= 60 and 2 <= beats_per_bar <= 7):
+        raise HTTPException(400, "Bad grid.")
+    return {"parts": editor.find_parts(d["id"], bpm, offset, beats_per_bar)}
+
+
 @app.delete("/api/editor/{eid}")
 def editor_delete(eid: str):
     _ed(eid)

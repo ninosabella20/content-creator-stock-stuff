@@ -135,3 +135,38 @@ def test_your_own_sounds(data_dir, tmp_path):
     silent = tmp_path / "silent.wav"
     audio_io.encode_audio(np.zeros((SR, 2), np.float32), silent, "wav")
     assert c.post(f"/api/editor/{eid}/samples", files={"file": ("silent.wav", silent.read_bytes())}).status_code == 400
+
+
+@pytest.mark.parametrize("kind", ["trap", "house", "boombap"])
+def test_parts_are_found_on_bar_lines(data_dir, kind):
+    """A song with a 4-bar chords-only intro, A and B parts (other chords, louder) and a 4-bar outro, with a
+    0.3-s pickup: the parts come back on exactly those bars, the intro and outro named, A repeated as A."""
+    x, bpm = mtb.song(kind, 90, seed=1)
+    x = np.concatenate([np.zeros((int(0.3 * SR), 2), np.float32), x])
+    d = editor._new(kind, x, bpm)
+    parts = editor.find_parts(d["id"], d["bpm"], d["offset"], 4)
+    got = [(int(p["a"] // 4) + 1, int(p["b"] // 4), p["label"]) for p in parts]
+    bars = int(90 / (4 * 60 / bpm))
+    # song bars: intro 1-4, A 5-20, B 21-36, A 37-, outro (the last 4); the pickup goes with the intro
+    want_starts = [0, 5, 21] + ([37] if bars > 40 else []) + [bars - 3]
+    assert [g[0] for g in got] == want_starts, got
+    assert got[0][2] == "Intro" and got[-1][2] == "Outro" and got[1][2] == "A" and got[2][2] == "B", got
+    if bars > 40:
+        assert got[3][2] == "A", got
+
+
+def test_cuts_are_saved_sorted_and_merged(data_dir, tmp_path):
+    from fastapi.testclient import TestClient
+    from composer.api import app
+    c = TestClient(app)
+    x, bpm = mtb.song("house", 30, seed=2)
+    f = tmp_path / "beat.flac"
+    audio_io.encode_audio(x, f, "flac")
+    s = c.post("/api/editor", files={"file": ("beat.flac", f.read_bytes())}).json()
+    assert s["cuts"] == []
+    s = c.patch(f"/api/editor/{s['id']}", json={"cuts": [[16, 32], [4, 8], [30, 40], [50, 50], "x", [-1000, -2]]}).json()
+    assert s["cuts"] == [[-64.0, -2.0], [4.0, 8.0], [16.0, 40.0]]
+    assert c.get(f"/api/editor/{s['id']}").json()["cuts"] == s["cuts"]
+    r = c.get(f"/api/editor/{s['id']}/parts", params={"bpm": s["bpm"], "offset": s["offset"], "beats_per_bar": 4})
+    assert r.status_code == 200 and r.json()["parts"] and r.json()["parts"][0]["a"] <= 0
+    assert c.get(f"/api/editor/{s['id']}/parts", params={"bpm": 500, "offset": 0}).status_code == 400

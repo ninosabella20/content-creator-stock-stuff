@@ -511,6 +511,12 @@ a { color: var(--accent); }
 .ed-lanes { display: grid; grid-template-columns: 180px 1fr; }
 .ed-heads { display: flex; flex-direction: column; border-right: 1px solid var(--line); padding-right: 8px; }
 .ed-head-ruler { height: 22px; display: flex; align-items: center; }
+.ed-head-parts { height: 20px; display: flex; align-items: center; }
+.ed-cutbar { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.03); display: flex; flex-direction: column; gap: 6px; }
+.ed-cut-sel { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ed-cuts { flex-wrap: wrap; }
+.ed-cut-chip { display: inline-flex; align-items: center; gap: 6px; border-color: rgba(235, 111, 146, 0.45); }
+.ed-cut-chip .link { font-size: 12px; }
 .ed-head-beat { height: 46px; display: flex; flex-direction: column; justify-content: center; font-weight: 500; }
 .ed-head-beat .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .ed-track-head { height: 30px; display: flex; align-items: center; gap: 6px; cursor: pointer; border-radius: 6px; padding: 0 4px; }

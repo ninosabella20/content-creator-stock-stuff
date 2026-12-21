@@ -80,6 +80,7 @@ interface Props {
   playing: boolean;
   getPos: () => number;
   loop: [number, number] | null; // beats
+  cuts: [number, number][]; // beats left out of the song
   onBegin: () => void;
   onNotes: (notes: EdNote[]) => void;
   onAudition: (p: number, v?: number) => void;
@@ -247,6 +248,14 @@ export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props,
     if (P.loop) {
       g.fillStyle = "rgba(156,207,216,0.06)";
       g.fillRect(xOf(P.loop[0]), STRIP, (P.loop[1] - P.loop[0]) * P.zoom, gridBottom - STRIP);
+    }
+    // cut out of the song (notes there aren't played)
+    for (const [ca, cb] of P.cuts) {
+      if (cb < b0 || ca > b1) continue;
+      g.fillStyle = "rgba(10,8,16,0.5)";
+      g.fillRect(xOf(ca), STRIP, (cb - ca) * P.zoom, gridBottom - STRIP);
+      g.fillStyle = "rgba(235,111,146,0.8)";
+      g.fillRect(xOf(ca), STRIP, (cb - ca) * P.zoom, 2);
     }
     // grid lines
     const sub = P.snap * P.zoom >= 6 ? P.snap : P.zoom >= 24 ? 0.25 : 1;
@@ -421,7 +430,7 @@ export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props,
       g.fillRect(Math.round(px), 0, 1.5, H);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, scroll, sel, band, p.track, p.ghosts, p.zoom, p.snap, p.peaks, p.loop, p.keyInfo, p.bpm, p.offset, p.color, drums]);
+  }, [size, scroll, sel, band, p.track, p.ghosts, p.zoom, p.snap, p.peaks, p.loop, p.cuts, p.keyInfo, p.bpm, p.offset, p.color, drums]);
 
   useEffect(() => draw(), [draw]);
   useEffect(() => {

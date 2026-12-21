@@ -6,7 +6,7 @@ where it is saved and converted to MP3 / WAV / FLAC. The server keeps the beat, 
 (tempo, where bar 1 starts, key) and stores the arrangement.
 
 Each session lives in data/editor/<id>/:
-  session.json          name, grid, tracks and notes
+  session.json          name, grid, tracks and notes, the parts of the beat that are cut out
   beat.flac             the beat, 16-bit (what the browser plays and mixes; FLAC has no start delay)
   beat.json             waveform peaks
   mix.flac|mp3          the last export
@@ -143,7 +143,7 @@ def _new(name: str, x: np.ndarray, bpm_hint: float | None = None, source: dict |
     d = {"id": eid, "name": (name or "Untitled").strip()[:120], "created": time.time(), "source": source or {},
          "duration": round(len(x) / audio_io.SR, 3), "bpm": g["bpm"], "offset": g["offset"],
          "detected": g, "beats_per_bar": 4, "key": g["key"], "beat_gain": 1.0, "tracks": [],
-         "mixed": None}
+         "cuts": [], "mixed": None}
     _save(d)
     return d
 
@@ -203,6 +203,28 @@ def _clean_tracks(tracks) -> list[dict]:
     return out
 
 
+def clean_cuts(cuts) -> list[list[float]]:
+    """The stretches of the beat that are left out ([from, to) in beats from bar 1), sorted and merged."""
+    if not isinstance(cuts, list):
+        raise UserError("Cuts must be a list.")
+    out = []
+    for c in cuts[:400]:
+        if not isinstance(c, (list, tuple)) or len(c) != 2:
+            continue
+        a, b = _num(c[0], -64, 100000, None), _num(c[1], -64, 100000, None)
+        if a is None or b is None or b - a < 1 / 64:
+            continue
+        out.append([round(a, 4), round(b, 4)])
+    out.sort()
+    merged: list[list[float]] = []
+    for a, b in out:
+        if merged and a <= merged[-1][1] + 1e-6:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
+
+
 def patch(eid: str, body: dict) -> dict:
     with store.lock("editor-" + eid):
         d = load(eid)
@@ -224,6 +246,8 @@ def patch(eid: str, body: dict) -> dict:
                         "label": f"{PITCHES[tonic]} {mode}" if tonic is not None and mode else "None"}
         if "tracks" in body:
             d["tracks"] = _clean_tracks(body["tracks"])
+        if "cuts" in body:
+            d["cuts"] = clean_cuts(body["cuts"])
         if "samples" in body and isinstance(body["samples"], list):
             changes = {str(x.get("id")): x for x in body["samples"] if isinstance(x, dict)}
             for smp in d.get("samples", []):
@@ -289,6 +313,105 @@ def save_mix(eid: str, tmp: Path) -> dict:
         d["mixed"] = {"at": time.time(), "duration": round(len(x) / audio_io.SR, 2), "note": note}
         _save(d)
     return d
+
+
+# ------------------------------------------------------------------- parts
+def find_parts(eid: str, bpm: float, offset: float, beats_per_bar: int = 4) -> list[dict]:
+    """The beat's parts (intro, verse, hook...) on bar lines: where the sound changes for a while.
+
+    Each bar gets a fingerprint (timbre, harmony, loudness, how busy it is); a part ends where the
+    bars before stop looking like the bars after (checkerboard novelty over the bars). Parts are at
+    least 4 bars and start on a 4-bar phrase when one is close. Parts that sound alike share a letter
+    (A, B, A again...)."""
+    import librosa
+    x = audio_io.decode(sdir(eid) / "beat.flac")
+    sr, hop = 22050, 512
+    y = librosa.resample(audio_io.to_mono(x), orig_sr=audio_io.SR, target_sr=sr)
+    dur = len(y) / sr
+    spb = 60.0 / bpm
+    bar = spb * beats_per_bar
+    b0 = -int(np.ceil(offset / bar - 1e-6))  # a pickup before bar 1 counts as bar(s) of its own
+    nb = int(np.ceil((dur - offset) / bar - 1e-6))
+    bars = list(range(b0, nb))
+    if len(bars) < 2:
+        return [{"a": float(b0 * beats_per_bar), "b": float(nb * beats_per_bar), "label": "A"}]
+    S = np.abs(librosa.stft(y, n_fft=2048, hop_length=hop)) ** 2
+    mel = librosa.feature.melspectrogram(S=S, sr=sr, n_mels=64)
+    mf = librosa.feature.mfcc(S=librosa.power_to_db(mel), n_mfcc=14)[1:]
+    ch = librosa.feature.chroma_stft(S=S, sr=sr)
+    rms = librosa.power_to_db(mel.sum(0) + 1e-10)
+    ons = librosa.onset.onset_strength(S=librosa.power_to_db(mel), sr=sr)
+    n = min(mf.shape[1], ch.shape[1], len(rms), len(ons))
+    feats = []
+    for k in bars:
+        fa = int(max(0.0, offset + k * bar) * sr / hop)
+        fb = int(min(dur, offset + (k + 1) * bar) * sr / hop)
+        fa, fb = min(fa, n - 1), max(min(fb, n), min(fa, n - 1) + 1)
+        c = ch[:, fa:fb].mean(1)
+        feats.append(np.r_[mf[:, fa:fb].mean(1), 3 * c / (np.linalg.norm(c) + 1e-9),
+                           rms[fa:fb].mean(), ons[fa:fb].mean()])
+    F = np.array(feats)
+    # robust scaling: a silent pickup or tail bar would otherwise squash every other difference
+    med = np.median(F, 0)
+    mad = 1.4826 * np.median(np.abs(F - med), 0)
+    F = np.clip((F - med) / (np.maximum(mad, 0.1 * F.std(0)) + 1e-6), -4, 4)
+    # a new part nearly always changes how loud and how busy the beat is, right on its first bar;
+    # the chords can stay the same for a bar or two
+    F[:, -2:] *= 3.0
+    F /= np.linalg.norm(F, axis=1, keepdims=True) + 1e-9
+    ssm = F @ F.T
+    nbar = len(bars)
+    L = 4 if nbar >= 16 else 2
+    pad = np.pad(ssm, L, mode="edge")
+    K = np.ones((2 * L, 2 * L))
+    K[:L, L:] = K[L:, :L] = -1
+    nov = np.array([(pad[i:i + 2 * L, i:i + 2 * L] * K).sum() for i in range(nbar)])
+    nov = np.maximum(nov, 0) / (nov.max() + 1e-9)
+    # phrase starts (every 4 bars from bar 1) are where parts usually change
+    bonus = np.array([0.15 if (k % 4 == 0) else 0.0 for k in bars])
+    score = nov + bonus * (nov > 0.2)
+    cuts: list[int] = []
+    for i in np.argsort(-score):
+        if score[i] < 0.35 or i < 4 or i > nbar - 4:
+            continue
+        if all(abs(i - c) >= 4 for c in cuts):
+            cuts.append(int(i))
+    edges = [0, *sorted(cuts), nbar]
+    parts = []
+    for i, j in zip(edges[:-1], edges[1:]):
+        parts.append({"i": i, "j": j, "v": F[i:j].mean(0)})
+    loud, busy = np.array(feats)[:, -2], np.array(feats)[:, -1]
+    for pt in parts:
+        pt["db"] = float(np.median(loud[pt["i"]:pt["j"]]))
+        pt["busy"] = float(np.median(busy[pt["i"]:pt["j"]]))
+    labels: list[str] = []
+    for k, pt in enumerate(parts):
+        for q in range(k):
+            a, b = pt["v"], parts[q]["v"]
+            if float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9)) > 0.85:
+                labels.append(labels[q])
+                break
+        else:
+            labels.append(chr(ord("A") + len(set(labels))) if len(set(labels)) < 26 else "?")
+    # a quieter or sparser first / last part is the intro / outro
+    if len(parts) >= 3:
+        db = float(np.median([pt["db"] for pt in parts]))
+        bz = float(np.median([pt["busy"] for pt in parts]))
+        calm = lambda pt: pt["db"] < db - 2 or pt["busy"] < 0.6 * bz  # noqa: E731
+        if calm(parts[0]):
+            labels[0] = "Intro"
+        if calm(parts[-1]):
+            labels[-1] = "Outro"
+    # letters in order of first appearance, after the intro / outro
+    rename: dict[str, str] = {}
+    for k, lab in enumerate(labels):
+        if lab in ("Intro", "Outro"):
+            continue
+        if lab not in rename:
+            rename[lab] = chr(ord("A") + len(rename)) if len(rename) < 26 else "?"
+        labels[k] = rename[lab]
+    return [{"a": float(bars[pt["i"]] * beats_per_bar), "b": float((bars[pt["j"] - 1] + 1) * beats_per_bar),
+             "label": lab} for pt, lab in zip(parts, labels)]
 
 
 # --------------------------------------------------------------- your own sounds

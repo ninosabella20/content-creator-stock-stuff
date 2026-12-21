@@ -203,8 +203,79 @@ export async function loadSamples(ctx: BaseAudioContext, samples: Sample[], url:
   }));
 }
 
+// ------------------------------------------------------------------ cut parts
+type State = Pick<EditorSession, "tracks" | "bpm" | "offset" | "beat_gain" | "duration" | "beats_per_bar"> & {
+  cuts?: [number, number][];
+};
+
+/** The cut-out stretches in song seconds, sorted and merged. */
+export function cutSeconds(st: Pick<State, "bpm" | "offset" | "duration" | "cuts">): [number, number][] {
+  const spb = 60 / st.bpm;
+  const out: [number, number][] = [];
+  for (const [a, b] of [...(st.cuts ?? [])].sort((x, y) => x[0] - y[0])) {
+    const sa = Math.max(0, st.offset + a * spb);
+    const sb = Math.min(st.duration, st.offset + b * spb);
+    if (sb - sa < 0.001) continue;
+    const last = out[out.length - 1];
+    if (last && sa <= last[1] + 1e-6) last[1] = Math.max(last[1], sb);
+    else out.push([sa, sb]);
+  }
+  return out;
+}
+
+/** The parts of [from, to) that are kept (song seconds). */
+export function keptSpans(st: Pick<State, "bpm" | "offset" | "duration" | "cuts">, from: number, to: number): [number, number][] {
+  const out: [number, number][] = [];
+  let cur = from;
+  for (const [a, b] of cutSeconds(st)) {
+    if (b <= cur) continue;
+    if (a >= to) break;
+    if (a > cur) out.push([cur, Math.min(a, to)]);
+    cur = Math.max(cur, b);
+  }
+  if (cur < to) out.push([cur, to]);
+  return out.filter(([a, b]) => b - a > 0.01);
+}
+
+/** Where a song second lands once the cuts are taken out (null: it is cut). */
+export function keptTime(st: Pick<State, "bpm" | "offset" | "duration" | "cuts">, sec: number): number | null {
+  let gone = 0;
+  for (const [a, b] of cutSeconds(st)) {
+    if (sec < a) break;
+    if (sec < b) return null;
+    gone += b - a;
+  }
+  return sec - gone;
+}
+
+/** Joins between kept parts (and loop passes) cross over this long, centred on the join. */
+const XF = 0.012;
+
+/** Plays one kept part of the beat into ``dest``: fades in across its start when it follows a join, and
+ *  always fades out across its end (the next thing is a join or the end of the song). */
+function beatPart(ctx: BaseAudioContext, buf: AudioBuffer, dest: AudioNode, at: number, from: number, to: number,
+  join: boolean): AudioBufferSourceNode | null {
+  if (from >= buf.duration) return null;
+  const h = XF / 2;
+  const s0 = join ? Math.max(0, from - h) : from;
+  const t0 = at - (from - s0);
+  const end = at + (to - from);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const g = ctx.createGain();
+  src.connect(g).connect(dest);
+  if (join && from - s0 > 0) {
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(1, at + h);
+  } else g.gain.setValueAtTime(1, t0);
+  g.gain.setValueAtTime(1, Math.max(t0, end - h));
+  g.gain.linearRampToValueAtTime(0, end + h);
+  src.start(Math.max(0, t0), s0);
+  src.stop(end + h);
+  return src;
+}
+
 // ------------------------------------------------------------------ live playback
-type State = Pick<EditorSession, "tracks" | "bpm" | "offset" | "beat_gain" | "duration" | "beats_per_bar">;
 
 interface Segment {
   ctxStart: number; // context time when this pass starts
@@ -221,6 +292,8 @@ export class Engine {
   private state: State | null = null;
   private events: Ev[] = [];
   private segs: Segment[] = [];
+  private queue: [number, number][] = []; // kept parts still to play
+  private looping = false;
   private timer: number | null = null;
   playing = false;
   loop: [number, number] | null = null; // song seconds
@@ -321,22 +394,24 @@ export class Engine {
     const ctx = this.context();
     this.g = null; // a fresh graph: stopped notes stay stopped
     const g = this.graph();
+    // a loop whose bars are all cut out plays nothing: play on without it
+    this.looping = !!this.loop && from >= this.loop[0] && from < this.loop[1] && keptSpans(this.state, this.loop[0], this.loop[1]).length > 0;
+    const end = this.looping ? this.loop![1] : this.state.duration;
+    this.queue = keptSpans(this.state, from, end);
+    const first = this.queue.shift();
+    if (!first) { // nothing left to play from here (it's all cut)
+      this.pausedAt = 0;
+      this.onEnd?.();
+      return;
+    }
     this.playing = true;
-    const end = this.loop && from >= this.loop[0] && from < this.loop[1] ? this.loop[1] : this.state.duration;
-    this.segs = [this.segment(ctx.currentTime + 0.06, from, end, g)];
+    this.segs = [this.segment(ctx.currentTime + 0.06, first[0], first[1], g, false)];
     this.timer = window.setInterval(() => this.tick(), 25);
     this.tick();
   }
 
-  private segment(at: number, from: number, to: number, g: Graph): Segment {
-    let src: AudioBufferSourceNode | null = null;
-    if (this.buffer && from < this.buffer.duration) {
-      src = g.ctx.createBufferSource();
-      src.buffer = this.buffer;
-      src.connect(g.beat);
-      src.start(at, from);
-      src.stop(at + (to - from));
-    }
+  private segment(at: number, from: number, to: number, g: Graph, join: boolean): Segment {
+    const src = this.buffer ? beatPart(g.ctx, this.buffer, g.beat, at, from, to, join) : null;
     return { ctxStart: at, from, to, src, cursor: from };
   }
 
@@ -368,12 +443,16 @@ export class Engine {
       }
       seg.cursor = until;
     }
-    // the next pass of the loop, or the end of the song
+    // the next kept part, the next pass of the loop, or the end of the song
     const last = this.segs[this.segs.length - 1];
     const lastEnd = last.ctxStart + (last.to - last.from);
     if (ahead >= lastEnd) {
-      if (this.loop && this.loop[1] - this.loop[0] > 0.05 && last.to === this.loop[1]) {
-        this.segs.push(this.segment(lastEnd, this.loop[0], this.loop[1], this.g));
+      if (!this.queue.length && this.looping && this.loop && this.loop[1] - this.loop[0] > 0.05) {
+        this.queue = keptSpans(this.state, this.loop[0], this.loop[1]);
+      }
+      const next = this.queue.shift();
+      if (next) {
+        this.segs.push(this.segment(lastEnd, next[0], next[1], this.g, true));
         this.segs = this.segs.filter((s) => s.ctxStart + (s.to - s.from) > now - 0.5);
       } else if (now >= lastEnd) {
         this.stop(false);
@@ -404,6 +483,7 @@ export class Engine {
       this.g = null;
     }
     this.segs = [];
+    this.queue = [];
     this.playing = false;
   }
 
@@ -420,17 +500,34 @@ export class Engine {
 /** Renders the beat and every track, exactly as previewed, to a stereo 32-bit float WAV. */
 export async function renderMix(st: State, beat: AudioBuffer, onProgress?: (p: number) => void): Promise<Blob> {
   const sr = 44100;
-  const events = expandAll(st).filter((e) => audibleTracks(st.tracks).some((t) => t.id === e.track));
+  const full = { ...st, duration: beat.duration };
+  // the beat with its cut parts taken out: kept parts back to back, crossfaded at each join
+  const spans = keptSpans(full, 0, beat.duration);
+  if (!spans.length) throw new Error("Every part of the beat is cut out: bring some back first.");
+  const starts: number[] = [];
+  let kept = 0;
+  for (const [a, b] of spans) {
+    starts.push(kept);
+    kept += b - a;
+  }
+  const audible = new Set(audibleTracks(st.tracks).map((t) => t.id));
+  // notes move with the beat; notes in a cut part go with it, and a note that rings over a cut stops there
+  const events: Ev[] = [];
+  for (const e of expandAll(st)) {
+    if (!audible.has(e.track)) continue;
+    const k = spans.findIndex(([a, b], i) => e.sec >= a - 1e-6 && (e.sec < b || (i === spans.length - 1 && b >= beat.duration - 1e-6)));
+    if (k < 0) continue;
+    const [a, b] = spans[k];
+    const lastPart = k === spans.length - 1 && b >= beat.duration - 1e-6;
+    events.push({ ...e, sec: starts[k] + (e.sec - a), dur: lastPart ? e.dur : Math.min(e.dur, b - e.sec + 0.05) });
+  }
   const lastNote = events.reduce((m, e) => Math.max(m, e.sec + e.dur), 0);
   const tailed = st.tracks.some((t) => (t.style?.reverb ?? 0) > 0 || (t.style?.echo ?? 0) > 0);
-  const length = Math.max(beat.duration, lastNote > beat.duration - 0.05 ? Math.min(lastNote + (tailed ? 2.5 : 1), beat.duration + 30) : 0);
+  const length = Math.max(kept, lastNote > kept - 0.05 ? Math.min(lastNote + (tailed ? 2.5 : 1), kept + 30) : 0);
   const ctx = new OfflineAudioContext(2, Math.ceil(length * sr), sr);
   const g = new Graph(ctx, st.bpm);
   g.mix(st, false);
-  const src = ctx.createBufferSource();
-  src.buffer = beat;
-  src.connect(g.beat);
-  src.start(0);
+  spans.forEach(([a, b], i) => beatPart(ctx, beat, g.beat, starts[i], a, b, i > 0));
   const tracks = new Map(st.tracks.map((t) => [t.id, t]));
   for (const e of events) {
     const t = tracks.get(e.track)!;

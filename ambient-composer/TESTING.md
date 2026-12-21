@@ -13,7 +13,7 @@ pulse; two leitmotifs (A and B) restated across cues in different keys, tempi an
 instrumentation; mixed WAV/MP3/FLAC files; 0:51–2:12 per cue (9:23 in total). It is a sketch
 orchestra, not a stand-in for a real recording – see limitations.
 
-## Automated tests (`python -m pytest -q`) – 106 passed, 2 skipped
+## Automated tests (`python -m pytest -q`) – 106 passed, 2 skipped (before the Editor song-parts tests; those 4 pass on their own)
 
 (In one full run `test_album_flow_to_upload_kit` failed once with the plan still empty right after
 its job reported done, and passed when run again on its own: a timing race under load in the album
@@ -135,6 +135,18 @@ Automated (`tests/test_cleanup.py`):
   place notes and a chord (with *Keep in key* in C major they landed on D, and F–A–C); arpeggio;
   add a drum kit with *Basic groove*; play (the clock moved 1.3 → 1.4 at 90 bpm); stop; undo/redo;
   autosave; export. No console errors.
+- **Song parts** (`test_editor.py`): trap, house and boom-bap test songs of 90 s with a 0.3-s lead-in,
+  a 4-bar chords-only intro, parts A and B (other chords, louder), A again and a 4-bar outro: every
+  part boundary found on exactly the right bar, named Intro / A / B / A / Outro. (First version:
+  the A→B change landed 2 bars late or was missed, because the silent lead-in and tail bars squashed
+  the loudness differences; scaling is now robust to them.) Cuts are saved sorted and merged; a bad
+  grid is refused.
+- **Removing parts in the browser** (Playwright, Chromium, a 61-s trap beat): the strip showed
+  Intro / A / B / Outro; clicking B chose bars 21–31; *Remove* showed the song going 1:01 → 0:42;
+  playing from bar 20 jumped straight to bar 32; *Keep only these* on A gave 0:27, and undo put it
+  back; the choice was saved. The export was 42.44 s (the beat minus exactly those 11 bars):
+  identical to the beat up to the join (max difference 2e-5) and lined up with bar 32 after it, no
+  level dip at the join. No console errors, no sideways scroll at phone width.
 - **Export timing**: the export minus the beat leaves only the added instruments; their hits start
   within ~1 ms of their grid positions (drums 0.0–1.1 ms on 18 of 20 hits; the other two had
   overlapping sounds the onset measure could not separate).
