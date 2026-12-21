@@ -48,6 +48,17 @@ export function Dashboard({ go }: { go: (hash: string) => void }) {
             <button className="btn primary" onClick={newBeat}>New beat</button>
           </div>
         </div>
+        <div className="tool-card edit-tool">
+          <div className="tool-kicker">New</div>
+          <h2>Editor</h2>
+          <p className="muted">
+            Add your own instruments on top of a beat (piano, keys, strings, guitar, bass, 808, drums…), place every
+            note where you want it, choose how it's played, and export the finished song.
+          </p>
+          <div className="create">
+            <button className="btn primary" onClick={() => go("#/editor")}>Open Editor</button>
+          </div>
+        </div>
         <div className="tool-card sing-tool">
           <div className="tool-kicker">Vocals</div>
           <h2>Singing Studio</h2>

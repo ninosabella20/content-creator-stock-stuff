@@ -1,4 +1,4 @@
-import type { CleanKind, CleanSong, CleanStrength, AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
+import type { EditorListItem, EditorSession, CleanKind, CleanSong, CleanStrength, AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
@@ -255,4 +255,33 @@ export const singApi = {
   inputUrl: (id: string, slot: SingSlot, ext: "mp3" | "json", token: string) => `${SG(id)}/inputs/${slot}.${ext}?v=${token}`,
   outUrl: (id: string, name: string, v: number) => `${SG(id)}/out/${name}?v=${v}`,
   downloadUrl: (id: string, what: "mix" | "vocals", fmt: "mp3" | "wav" | "flac") => `${SG(id)}/download/${what}.${fmt}`,
+};
+
+const ED = (id: string) => `/api/editor/${id}`;
+export type EditorPatch = Partial<Pick<EditorSession, "name" | "bpm" | "offset" | "beats_per_bar" | "beat_gain" | "tracks" | "settings">> & {
+  key?: { tonic: number | null; mode: "major" | "minor" | null };
+};
+
+export const editorApi = {
+  list: () => req<{ sessions: EditorListItem[] }>("GET", "/api/editor"),
+  upload: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    return req<EditorSession>("POST", "/api/editor", fd);
+  },
+  fromBeat: (beat_id: string, version_id: string) => req<EditorSession>("POST", "/api/editor/from-beat", { beat_id, version_id }),
+  get: (id: string) => req<EditorSession>("GET", ED(id)),
+  patch: (id: string, body: EditorPatch) => req<EditorSession>("PATCH", ED(id), body),
+  /** Saves on the way out of the page too (the request outlives it). */
+  patchKeepalive: (id: string, body: EditorPatch) =>
+    fetch(ED(id), { method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  remove: (id: string) => req<{ ok: boolean }>("DELETE", ED(id)),
+  duplicate: (id: string) => req<EditorSession>("POST", `${ED(id)}/duplicate`),
+  mix: (id: string, wav: Blob) => {
+    const fd = new FormData();
+    fd.append("file", wav, "mix.wav");
+    return req<EditorSession>("POST", `${ED(id)}/mix`, fd);
+  },
+  fileUrl: (id: string, name: "beat.flac" | "beat.json" | "mix.mp3", v = 0) => `${ED(id)}/files/${name}?v=${v}`,
+  downloadUrl: (id: string, fmt: "mp3" | "wav" | "flac") => `${ED(id)}/download.${fmt}`,
 };

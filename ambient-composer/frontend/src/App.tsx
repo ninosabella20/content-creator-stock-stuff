@@ -3,13 +3,14 @@ import { api } from "./api";
 import { BeatView } from "./components/BeatView";
 import { CleanupView } from "./components/CleanupView";
 import { Dashboard } from "./components/Dashboard";
+import { EditorList, EditorPage } from "./components/EditorView";
 import { AlbumEditor, DistributionList } from "./components/DistributionView";
 import { ProjectView } from "./components/ProjectView";
 import { SettingsPage } from "./components/SettingsPage";
 import { SingingEditor, SingingList } from "./components/SingingView";
 import { VocalsView } from "./components/VocalsView";
 
-type Route = { view: "home" } | { view: "project"; pid: string; step: string } | { view: "beat"; bid: string } | { view: "settings" } | { view: "vocals" } | { view: "cleanup" } | { view: "albums" } | { view: "album"; aid: string } | { view: "singing" } | { view: "sing"; sid: string };
+type Route = { view: "home" } | { view: "project"; pid: string; step: string } | { view: "beat"; bid: string } | { view: "settings" } | { view: "vocals" } | { view: "cleanup" } | { view: "albums" } | { view: "album"; aid: string } | { view: "singing" } | { view: "sing"; sid: string } | { view: "editor" } | { view: "edit"; eid: string };
 
 function parseHash(): Route {
   const h = location.hash;
@@ -26,6 +27,9 @@ function parseHash(): Route {
   m = h.match(/^#\/singing\/([\w-]+)/);
   if (m) return { view: "sing", sid: m[1] };
   if (h.startsWith("#/singing")) return { view: "singing" };
+  m = h.match(/^#\/editor\/([\w-]+)/);
+  if (m) return { view: "edit", eid: m[1] };
+  if (h.startsWith("#/editor")) return { view: "editor" };
   return { view: "home" };
 }
 
@@ -55,7 +59,7 @@ export function App() {
           </svg>
           <span>Music Studio</span>
         </button>
-        <span className="topbar-note">Beat Maker · Singing Studio · Remix · Vocal Remover · Clean Up · Distribution</span>
+        <span className="topbar-note">Beat Maker · Editor · Singing Studio · Remix · Vocal Remover · Clean Up · Distribution</span>
         <button className="btn ghost small topbar-settings" onClick={() => nav("#/settings")}>Settings</button>
         <span className="topbar-version" title="Interface build">v{__BUILD__}</span>
       </header>
@@ -72,6 +76,8 @@ export function App() {
         {route.view === "album" && <AlbumEditor key={route.aid} aid={route.aid} go={nav} />}
         {route.view === "singing" && <SingingList go={nav} />}
         {route.view === "sing" && <SingingEditor key={route.sid} sid={route.sid} go={nav} />}
+        {route.view === "editor" && <EditorList go={nav} />}
+        {route.view === "edit" && <EditorPage key={route.eid} eid={route.eid} go={nav} />}
         {route.view === "home" && <Dashboard go={nav} />}
       </main>
     </div>

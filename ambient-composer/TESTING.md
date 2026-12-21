@@ -13,7 +13,7 @@ pulse; two leitmotifs (A and B) restated across cues in different keys, tempi an
 instrumentation; mixed WAV/MP3/FLAC files; 0:51–2:12 per cue (9:23 in total). It is a sketch
 orchestra, not a stand-in for a real recording – see limitations.
 
-## Automated tests (`python -m pytest -q`) – 27 passed
+## Automated tests (`python -m pytest -q`) – 102 passed, 2 skipped
 
 | Area | What is verified |
 |---|---|
@@ -108,6 +108,30 @@ Automated (`tests/test_cleanup.py`):
   top bar, phone width with no sideways scroll, no console errors.
 * Not verified: real recordings (none available here) and the real separation engine in this flow
   (the Vocal Remover's engine is tested on its own).
+
+## Editor
+
+- **Beat grid** (`find_grid`): trap 140, house 124 and boom-bap 90 bpm test songs × 3 seeds × silence
+  of 0 / 0.37 / 1.05 s before the first hit. Tempo within 0.5 bpm and bar 1 within 25 ms in 27 of 27
+  (2–15 ms typical). Before the fixes: trap was read at half time (70 bpm, now doubled under 75),
+  the grid sat ~30 ms late (now aligned to the onsets), and house found bar 1 on beat 3 (now the
+  downbeat also uses where the chords change). In `test_editor.py` (3 cases).
+- **API** (`test_editor.py`): upload, tracks kept to range (bpm 500 → 220, velocity 2 → 1), bad
+  tracks refused, list, no download before an export, a too-loud float WAV mix turned down 2.9 dB
+  instead of clipping, MP3/WAV/FLAC downloads, duplicate, delete, opening a Beat Maker version.
+- **Browser (Playwright, Chromium)**: upload a 45-s boom-bap MP3 (tempo read 90.03); add a piano,
+  place notes and a chord (with *Keep in key* in C major they landed on D, and F–A–C); arpeggio;
+  add a drum kit with *Basic groove*; play (the clock moved 1.3 → 1.4 at 90 bpm); stop; undo/redo;
+  autosave; export. No console errors.
+- **Export timing**: the export minus the beat leaves only the added instruments; their hits start
+  within ~1 ms of their grid positions (drums 0.0–1.1 ms on 18 of 20 hits; the other two had
+  overlapping sounds the onset measure could not separate).
+- **Every instrument** rendered in one export (a chord or bass line each, no beat): all 15 make
+  sound, no NaNs, levels between −17 and −36 dB RMS (the pluck is short by design), peaks below
+  −1.7 dB. The piano was then lowered 4 dB. The guitar's plucked-string model is within 4 cents of
+  true pitch from E2 to E5.
+- **Not verified**: how the instruments sound to a listener (they were checked by measurement
+  only), and Safari (FLAC decoding in the browser needs Safari 14.1 or later).
 
 ## Defects found by testing and fixed
 

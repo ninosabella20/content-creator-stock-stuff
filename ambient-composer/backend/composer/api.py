@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 import time
 
-from . import album, audio_io, beats, cleanup, jobs, providers, service, singing, store, tagging, vocal_remover
+from . import album, audio_io, beats, cleanup, editor, jobs, providers, service, singing, store, tagging, vocal_remover
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -629,6 +629,103 @@ def cleanup_download(cid: str, fmt: str):
         f, name = cleanup.export(cid, fmt)
     except KeyError:
         raise HTTPException(404, "Not ready")
+    return FileResponse(f, media_type={"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac"}[fmt], filename=name)
+
+
+# -------------------------------------------------------------- editor
+def _ed(eid: str) -> dict:
+    try:
+        return editor.load(eid)
+    except KeyError:
+        raise HTTPException(404, "Unknown session")
+
+
+@app.get("/api/editor")
+def editor_list():
+    return {"sessions": editor.list_sessions()}
+
+
+@app.post("/api/editor")
+def editor_upload(file: UploadFile = File(...)):
+    store.ROOT.mkdir(parents=True, exist_ok=True)
+    tmp = _save_upload(file)
+    try:
+        return editor.from_upload(file.filename or "beat", tmp)
+    except editor.UserError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@app.post("/api/editor/from-beat")
+def editor_from_beat(body: dict = Body(...)):
+    try:
+        return editor.from_beat(str(body.get("beat_id")), str(body.get("version_id")))
+    except KeyError:
+        raise HTTPException(404, "Unknown beat")
+    except editor.UserError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/editor/{eid}")
+def editor_get(eid: str):
+    return _ed(eid)
+
+
+@app.patch("/api/editor/{eid}")
+def editor_patch(eid: str, body: dict = Body(...)):
+    _ed(eid)
+    try:
+        return editor.patch(eid, body)
+    except editor.UserError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/editor/{eid}")
+def editor_delete(eid: str):
+    _ed(eid)
+    editor.delete(eid)
+    return {"ok": True}
+
+
+@app.post("/api/editor/{eid}/duplicate")
+def editor_duplicate(eid: str):
+    _ed(eid)
+    return editor.duplicate(eid)
+
+
+@app.post("/api/editor/{eid}/mix")
+def editor_mix(eid: str, file: UploadFile = File(...)):
+    _ed(eid)
+    tmp = _save_upload(file)
+    try:
+        return editor.save_mix(eid, tmp)
+    except editor.UserError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@app.get("/api/editor/{eid}/files/{name}")
+def editor_file(eid: str, name: str):
+    _ed(eid)
+    try:
+        f = editor.file(eid, name)
+    except KeyError:
+        raise HTTPException(404, "Not found")
+    mt = {"flac": "audio/flac", "json": "application/json", "mp3": "audio/mpeg"}[name.rsplit(".", 1)[-1]]
+    return FileResponse(f, media_type=mt, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/editor/{eid}/download.{fmt}")
+def editor_download(eid: str, fmt: str):
+    _ed(eid)
+    if fmt not in ("mp3", "wav", "flac"):
+        raise HTTPException(404, "Use .mp3, .wav or .flac")
+    try:
+        f, name = editor.export(eid, fmt)
+    except KeyError:
+        raise HTTPException(404, "Export the mix first")
     return FileResponse(f, media_type={"mp3": "audio/mpeg", "wav": "audio/wav", "flac": "audio/flac"}[fmt], filename=name)
 
 

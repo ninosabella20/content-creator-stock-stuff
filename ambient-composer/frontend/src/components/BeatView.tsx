@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, beatApi, runListApi, urls } from "../api";
+import { api, beatApi, runListApi, urls, editorApi } from "../api";
 import { usePlayer } from "../player";
 import type { AppSettings, Beat, BeatVersion, ProjectListItem } from "../types";
 import { fmtTime } from "../util";
@@ -421,6 +421,8 @@ function VersionCard({ beat, v, setBeat, go }: { beat: Beat; v: BeatVersion; set
         <a className="btn ghost small" href={urls.beatFile(beat.id, v.id, "beat.mp3")}>↓ MP3</a>
         <a className="btn ghost small" href={urls.beatFile(beat.id, v.id, "beat.wav")}>↓ WAV</a>
         <a className="btn ghost small" href={urls.beatFile(beat.id, v.id, "beat.flac")}>↓ FLAC</a>
+        <button className="btn ghost small" title="Add your own instruments on top of this version"
+          onClick={async () => go(`#/editor/${(await editorApi.fromBeat(beat.id, v.id)).id}`)}>Open in Editor</button>
         <button className="btn ghost small" onClick={async () => setProjects(projects ? null : await api.projects())}>Use in Remix</button>
         <button className="icon-btn danger" aria-label="Delete version" onClick={async () => {
           if (confirm(`Delete version ${v.number}?`)) setBeat(await beatApi.removeVersion(beat.id, v.id));

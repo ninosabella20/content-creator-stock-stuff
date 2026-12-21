@@ -671,3 +671,71 @@ export interface CleanSong {
   cleaned: number | null;
   job?: Job;
 }
+
+// ------------------------------------------------------------ editor
+export type EdInstrument =
+  | "piano" | "keys" | "organ" | "strings" | "pad" | "brass" | "flute" | "lead" | "pluck" | "guitar" | "bell"
+  | "marimba" | "bass" | "808" | "drums";
+export type EdPlay = "written" | "strum" | "arp-up" | "arp-down" | "arp-updown" | "repeat";
+export interface EdNote {
+  id: string;
+  t: number; // start, in beats from bar 1
+  d: number; // length, in beats
+  p: number; // MIDI pitch (drums: the drum piece)
+  v: number; // velocity 0.05–1
+}
+export interface EdStyle {
+  play: EdPlay;
+  rate: number; // beats per step for arpeggios and repeats
+  strum_ms: number;
+  swing: number; // 0–1
+  swing_grid: 8 | 16;
+  humanize: number; // 0–1
+  length: number; // note length multiplier
+  attack: number; // 0–1, softer start
+  tone: number; // 0–1, darker to brighter
+  octave: number;
+  reverb: number; // 0–1
+  echo: number; // 0–1
+}
+export interface EdTrack {
+  id: string;
+  name: string;
+  instrument: EdInstrument;
+  notes: EdNote[];
+  gain: number;
+  pan: number;
+  mute: boolean;
+  solo: boolean;
+  style: EdStyle;
+}
+export interface EdKey { tonic: number | null; mode: "major" | "minor" | null; label: string }
+export interface EditorSession {
+  id: string;
+  name: string;
+  created: number;
+  updated?: number;
+  source: { kind?: string; filename?: string; beat_id?: string; version_id?: string };
+  duration: number;
+  bpm: number;
+  offset: number;
+  detected: { bpm: number; offset: number; key: EdKey };
+  beats_per_bar: number;
+  key: EdKey;
+  beat_gain: number;
+  tracks: EdTrack[];
+  mixed: { at: number; duration: number; note: string | null } | null;
+  settings?: { snap?: number; zoom?: number; in_key?: boolean };
+}
+export interface EditorListItem {
+  id: string;
+  name: string;
+  created: number;
+  updated?: number;
+  duration: number;
+  bpm: number;
+  key: EdKey;
+  tracks: number;
+  notes: number;
+  mixed: EditorSession["mixed"];
+}

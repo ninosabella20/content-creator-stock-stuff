@@ -57,6 +57,39 @@ each run as a sound reference (ACE-Step's reference audio), on by default and sw
 drum readings are rules of thumb on measurements: tested on synthetic trap / house / boom-bap
 patterns with known answers, less certain on dense real mixes – the page shows the evidence.
 
+## Editor
+
+Add your own instruments on top of a beat and place every note yourself. Open it from the home page
+(**Open Editor**) or from any Beat Maker version (**Open in Editor**), or drop in any audio file.
+
+- **The grid.** When a beat is opened, its tempo, where bar 1 starts and its key are found
+  automatically (tested on trap, house and boom-bap beats with silence of 0–1 s before the first hit:
+  27 of 27 bar-1 positions within 25 ms). Notes are placed in bars and beats, so they land on the
+  beat. If the tempo reads half or double, use ×2 / ÷2. If notes feel early or late, nudge *Bar 1 at*
+  by 10 ms or move it a beat. *Reset to detected* goes back.
+- **Instruments** (made in the browser, nothing to download): piano, electric piano, organ, bells,
+  marimba, strings, guitar (a plucked-string model), brass, flute, pad, synth lead, synth pluck, bass,
+  808 and a drum kit (kick, snare, clap, rim, hats, shaker, toms, crash, ride). Up to 24 tracks.
+- **Placing notes.** A piano roll per track: click to add, drag to move, drag the end to stretch,
+  double-click or right-click to delete, drag on empty space to select several, ⌘D to duplicate,
+  ⌘C / ⌘V to copy and paste at the playhead, arrows to move. The bottom strip sets how hard each note
+  is played. Rows outside the key are shaded, *Keep in key* moves notes onto the key's notes, and
+  *Chord / 7th chord* places a whole chord built from the key. Drums use a grid: click to add a hit,
+  click it again to remove it. The beat's waveform runs along the top so you can see its hits.
+  *Add a groove…* (drums) and *Add chords…* (other instruments) fill the bars in view with a
+  starting point to edit.
+- **How it's played**, per track: as written, strummed (down/up, adjustable speed), arpeggio up /
+  down / up-and-down, or repeated (hi-hat rolls, stabs) at 1/4 to 1/32 notes or triplets; swing on
+  8ths or 16ths; humanize (small timing and loudness changes); note length (short to long); soft
+  start; octave; tone (darker to brighter); reverb; echo; volume; left/right; mute and solo.
+- **Listening.** Play from anywhere, loop chosen bars (drag along the bar numbers), click track on
+  or off, the beat's own volume. Every change is heard straight away and saved automatically, with
+  undo and redo (⌘Z / ⇧⌘Z).
+- **Export** renders the beat and every track offline, with the same code that plays it in the
+  browser, so the file sounds exactly like what you heard. It comes as MP3 (320 kbps), WAV or FLAC. If
+  the mix would clip, the whole mix is turned down a little instead (the page says by how much). The
+  beat itself is kept at its own level unless you change the *Beat* slider.
+
 ## Singing Studio
 
 Sing over a beat and get the finished song. Upload the **instrumental** (or pick a Beat Maker
@@ -467,9 +500,11 @@ ambient-composer/
   backend/composer/   audio_io, analysis, compat, planner, transitions, dsp, render,
                       service, store, jobs, api, providers/,
                       beats, kaggle_live (Beat Maker), album (Distribution),
-                      separation, roformer, vocal_remover (Vocal Remover)
+                      separation, roformer, vocal_remover (Vocal Remover),
+                      editor (Editor: beat grid, sessions, export)
   backend/tests/      pytest suite (generates its own test soundtrack)
-  frontend/src/       React + TypeScript UI (Vite)
+  frontend/src/       React + TypeScript UI (Vite); editor/ holds the Editor's
+                      instruments (synth.ts), playback and export (engine.ts)
   tools/              make_test_soundtrack.py, qa_plot.py
   run.sh, .env.example
 ```
