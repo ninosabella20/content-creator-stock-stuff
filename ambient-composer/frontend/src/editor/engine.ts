@@ -3,7 +3,8 @@
  * the finished song offline for export. Preview and export use the same code, so they sound the same.
  */
 import type { EdNote, EdStyle, EdTrack, EditorSession } from "../types";
-import { click, playNote, reverbImpulse } from "./synth";
+import { registerSample, type Sample } from "./library";
+import { click, isKit, playNote, reverbImpulse } from "./synth";
 
 export const DEFAULT_STYLE: EdStyle = {
   play: "written", rate: 0.25, strum_ms: 30, swing: 0, swing_grid: 16, humanize: 0, length: 1, attack: 0,
@@ -52,10 +53,10 @@ function swingT(t: number, s: EdStyle): number {
 export function expandTrack(tr: EdTrack, bpm: number, offset: number): Ev[] {
   const s = { ...DEFAULT_STYLE, ...tr.style };
   const spb = 60 / bpm;
-  const drums = tr.instrument === "drums";
+  const drums = isKit(tr.instrument);
   const notes = [...tr.notes].sort((a, b) => a.t - b.t || a.p - b.p);
   const raw: { t: number; d: number; p: number; v: number; id: string }[] = [];
-  const shift = drums ? 0 : Math.round(s.octave) * 12;
+  const shift = drums ? 0 : Math.round(s.octave) * 12 + Math.round(s.tune ?? 0);
 
   // group notes that start together into chords
   const chords: EdNote[][] = [];
@@ -102,7 +103,7 @@ export function expandTrack(tr: EdTrack, bpm: number, offset: number): Ev[] {
       sec += (rnd(n.id + "t") - 0.5) * 2 * s.humanize * 0.022;
       v = Math.min(1, Math.max(0.05, v + (rnd(n.id + "v") - 0.5) * 2 * s.humanize * 0.18));
     }
-    const dur = drums ? 0.1 : Math.max(0.03, n.d * spb * s.length);
+    const dur = Math.max(drums ? 0.05 : 0.03, n.d * spb * s.length);
     return { sec: Math.max(0, sec), dur, midi: Math.max(0, Math.min(127, n.p)), vel: v, track: tr.id };
   });
 }
@@ -185,9 +186,21 @@ class Graph {
   }
 }
 
-function voiceOf(t: EdTrack) {
+function voiceOf(t: EdTrack, bpm: number) {
   const s = { ...DEFAULT_STYLE, ...t.style };
-  return { tone: s.tone, attack: s.attack };
+  return { tone: s.tone, attack: s.attack, tune: isKit(t.instrument) ? s.tune ?? 0 : 0, bpm };
+}
+
+/** Recorded sounds: fetched and decoded once, then playable by any track (and the export). */
+const loaded = new Set<string>();
+export async function loadSamples(ctx: BaseAudioContext, samples: Sample[], url: (id: string) => string): Promise<void> {
+  await Promise.all(samples.map(async (s) => {
+    const key = `${s.id}:${s.root}:${s.name}`;
+    if (loaded.has(key)) return;
+    const data = await (await fetch(url(s.id))).arrayBuffer();
+    registerSample(s, await ctx.decodeAudioData(data));
+    loaded.add(key);
+  }));
 }
 
 // ------------------------------------------------------------------ live playback
@@ -254,8 +267,41 @@ export class Engine {
     pan.pan.value = t.pan;
     a.connect(pan).connect(g.master);
     const s = { ...DEFAULT_STYLE, ...t.style };
-    const m = t.instrument === "drums" ? midi : midi + s.octave * 12;
-    playNote(ctx, a, t.instrument, m, ctx.currentTime + 0.01, (beats * 60) / (this.state?.bpm ?? 120), vel, voiceOf(t));
+    const m = isKit(t.instrument) ? midi : midi + s.octave * 12 + Math.round(s.tune ?? 0);
+    playNote(ctx, a, t.instrument, m, ctx.currentTime + 0.01, (beats * 60) / (this.state?.bpm ?? 120), vel, voiceOf(t, this.state?.bpm ?? 120));
+  }
+
+  /** Fetches and decodes recorded sounds so tracks (and the export) can play them. */
+  samples(list: Sample[], url: (id: string) => string): Promise<void> {
+    return loadSamples(this.context(), list, url);
+  }
+
+  private demo: GainNode | null = null;
+  /** A short taste of a sound: a kit plays its first pieces in turn, an instrument a little phrase. */
+  preview(inst: string, opts: { pieces?: number[]; root?: number; dur?: number; gap?: number } = {}) {
+    const ctx = this.context();
+    const g = this.graph();
+    this.stopPreview();
+    const a = ctx.createGain();
+    a.gain.value = 0.85;
+    a.connect(g.master);
+    this.demo = a;
+    const v = { tone: 0.5, attack: 0, tune: 0, bpm: this.state?.bpm ?? 120 };
+    const t0 = ctx.currentTime + 0.03;
+    if (opts.pieces) {
+      opts.pieces.slice(0, 8).forEach((p, i) => playNote(ctx, a, inst, p, t0 + i * (opts.gap ?? 0.3), opts.dur ?? 0.25, 0.85, v));
+      return;
+    }
+    const r = opts.root ?? 60;
+    const phrase: [number, number, number][] = [[0, 0, 0.3], [0.3, 4, 0.3], [0.6, 7, 0.3], [0.9, 12, 0.6], [1.6, 0, 0.9], [1.6, 7, 0.9], [1.6, 4, 0.9]];
+    for (const [t, iv, d] of phrase) playNote(ctx, a, inst, r + iv, t0 + t, d, 0.8, v);
+  }
+  stopPreview() {
+    const a = this.demo;
+    if (!a || !this.ctx) return;
+    this.demo = null;
+    a.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+    window.setTimeout(() => a.disconnect(), 300);
   }
 
   /** Song position (seconds) now. */
@@ -309,7 +355,7 @@ export class Engine {
         if (!t) continue;
         const at = seg.ctxStart + (e.sec - seg.from);
         const dur = Math.min(e.dur, seg.to - e.sec + 0.05);
-        playNote(this.ctx, this.g.bus(t).input, t.instrument, e.midi, Math.max(at, now), dur, e.vel, voiceOf(t));
+        playNote(this.ctx, this.g.bus(t).input, t.instrument, e.midi, Math.max(at, now), dur, e.vel, voiceOf(t, this.state.bpm));
       }
       if (this.metronome) {
         const k0 = Math.ceil((seg.cursor - this.state.offset) / spb - 1e-6);
@@ -388,7 +434,7 @@ export async function renderMix(st: State, beat: AudioBuffer, onProgress?: (p: n
   const tracks = new Map(st.tracks.map((t) => [t.id, t]));
   for (const e of events) {
     const t = tracks.get(e.track)!;
-    playNote(ctx, g.bus(t).input, t.instrument, e.midi, e.sec, e.dur, e.vel, voiceOf(t));
+    playNote(ctx, g.bus(t).input, t.instrument, e.midi, e.sec, e.dur, e.vel, voiceOf(t, st.bpm));
   }
   let timer: number | null = null;
   if (onProgress) timer = window.setInterval(() => onProgress(Math.min(0.99, ctx.currentTime / length)), 200);

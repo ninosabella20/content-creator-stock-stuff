@@ -63,7 +63,7 @@ RESAMPLERS = ["resampler=soxr", "resampler=swr:filter_size=64:phase_shift=10:cut
 _RESAMPLER: str | None = None
 
 
-def decode(path: Path, sr: int = SR) -> np.ndarray:
+def decode(path: Path, sr: int = SR, min_seconds: float = 1.0) -> np.ndarray:
     """Decode any FFmpeg-readable file to float32 stereo (n, 2) at ``sr``."""
     require_ffmpeg()
     global _RESAMPLER
@@ -80,8 +80,10 @@ def decode(path: Path, sr: int = SR) -> np.ndarray:
     if p.returncode != 0:
         raise AudioError(f"Decoding failed: {p.stderr.decode(errors='replace').strip()[:300]}")
     x = np.frombuffer(p.stdout, dtype="<f4")
-    if x.size < sr * 2:
-        raise AudioError("The recording is shorter than one second.")
+    if x.size < max(2, int(sr * min_seconds)) * 2:
+        if min_seconds >= 1:
+            raise AudioError("The recording is shorter than one second.")
+        raise AudioError("The recording is too short.")
     return x[: x.size // 2 * 2].reshape(-1, 2).copy()
 
 

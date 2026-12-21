@@ -67,16 +67,44 @@ Add your own instruments on top of a beat and place every note yourself. Open it
   27 of 27 bar-1 positions within 25 ms). Notes are placed in bars and beats, so they land on the
   beat. If the tempo reads half or double, use ×2 / ÷2. If notes feel early or late, nudge *Bar 1 at*
   by 10 ms or move it a beat. *Reset to detected* goes back.
-- **Instruments** (made in the browser, nothing to download): piano, electric piano, organ, bells,
-  marimba, strings, guitar (a plucked-string model), brass, flute, pad, synth lead, synth pluck, bass,
-  808 and a drum kit (kick, snare, clap, rim, hats, shaker, toms, crash, ride). Up to 24 tracks.
+- **Sounds** (all made in the browser, nothing to download): 82 instruments and 8 kits with
+  114 hits, in groups you can browse or search ("cup", "conga", "choir", "riser"…), each with
+  a ▶ to hear it before adding it:
+  - *Keys*: piano, electric piano, lo-fi keys, Wurlitzer, organ, harpsichord, clavinet, toy piano,
+    music box, celesta, accordion.
+  - *Mallets & bells*: bells, marimba, vibraphone, xylophone, glockenspiel, kalimba, steel drum,
+    handpan, tubular bells, gamelan.
+  - *Guitars & plucked*: nylon, steel-string, electric and distorted guitar, banjo, mandolin, harp,
+    koto, sitar, ukulele, pizzicato strings.
+  - *Strings & orchestra*, *Winds & brass*, *Voices* (choir "aah"/"ooh", solo voice, hum, vocal
+    chops, talk box), *Synth* (supersaw, pads, chiptune, house organ…), *Bass* (upright, slap, sub,
+    808, reese, acid, wobble that follows the tempo, FM, chip).
+  - *Found sounds*: tapped glasses, tapped cups, blown bottles, a singing wine glass and pots & pans,
+    all playable as tuned instruments, plus the **Kitchen & desk** kit: cup tap, mug knock, glass
+    clink, bottle tap, cork pop, spoon on pan, pot lid, tin can, table knock, desk slap, cardboard
+    box, pencil tap, keys jingle, a bouncing coin, water drop, paper rustle.
+  - *Kits*: studio, 808, 909, lo-fi (with brushes and vinyl crackle), **Body & beatbox** ("Hey!",
+    beatbox "ts"/"k"/"pff"/"b", cheek pop, tongue click, snaps, claps, thigh slap, knuckle knock,
+    chest thump, stomp), **World percussion** (congas, bongos, djembe, cajón, tabla, taiko,
+    timbale, cowbell, agogô, claves, guiro, shakers, tambourine, triangle) and **FX** (riser,
+    downlifter, impact, sub drop, whoosh, reverse cymbal, scratch, air horn, siren, laser, glitch,
+    power down, 8-bit jump and pickup, heartbeat, rain stick). Risers and rain sticks last as long as
+    the note you draw.
+  - **Your sounds**: record a sound with the microphone (tap a cup, knock on the table, hum) or
+    upload audio files. Silence is trimmed, the level evened out, and a sound with a clear note is
+    tuned so it plays in key. Add one as an instrument, played at any pitch, or add **Your kit**: all
+    of them as drum pads. You can rename them or change the note each one sounds at.
+
+  Every track has **Pitch / Transpose** (±12 semitones: a lower cup, a higher knock). Grooves work on
+  every kit with drum parts: the knock plays the kick, the desk slap the snare, the cup taps the hats.
+  Switching a track from one kit to another keeps its groove. Up to 24 tracks.
 - **Placing notes.** A piano roll per track: click to add, drag to move, drag the end to stretch,
   double-click or right-click to delete, drag on empty space to select several, ⌘D to duplicate,
   ⌘C / ⌘V to copy and paste at the playhead, arrows to move. The bottom strip sets how hard each note
   is played. Rows outside the key are shaded, *Keep in key* moves notes onto the key's notes, and
   *Chord / 7th chord* places a whole chord built from the key. Drums use a grid: click to add a hit,
   click it again to remove it. The beat's waveform runs along the top so you can see its hits.
-  *Add a groove…* (drums) and *Add chords…* (other instruments) fill the bars in view with a
+  *Add a groove…* (kits) and *Add chords…* (other instruments) fill the bars in view with a
   starting point to edit.
 - **How it's played**, per track: as written, strummed (down/up, adjustable speed), arpeggio up /
   down / up-and-down, or repeated (hi-hat rolls, stabs) at 1/4 to 1/32 notes or triplets; swing on

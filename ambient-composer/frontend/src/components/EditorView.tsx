@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { albumApi, editorApi, type EditorPatch } from "../api";
 import { DEFAULT_STYLE, Engine, renderMix } from "../editor/engine";
-import { DRUM_PATTERNS, PROGRESSIONS, drumPattern, progression } from "../editor/patterns";
-import { INST, INSTRUMENTS } from "../editor/synth";
+import { DRUM_PATTERNS, PROGRESSIONS, drumPattern, groovable, progression, roleMap } from "../editor/patterns";
+import { GROUPS, INST, INSTRUMENTS, isKit, kitRows, type Piece } from "../editor/synth";
 import { usePlayer } from "../player";
-import type { AlbumSource, EdInstrument, EdKey, EdNote, EdPlay, EdStyle, EdTrack, EditorListItem, EditorSession } from "../types";
+import type { AlbumSource, EdInstrument, EdSample, EdKey, EdNote, EdPlay, EdStyle, EdTrack, EditorListItem, EditorSession } from "../types";
 import { fmtTime, trackColor } from "../util";
 import { Overview } from "./editor/Overview";
 import { newId, PianoRoll, type ChordKind, type RollHandle } from "./editor/PianoRoll";
+import { SoundPicker, soundName } from "./editor/SoundPicker";
 
 const PITCHES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
@@ -164,14 +165,20 @@ const CHORDS: { v: ChordKind; label: string }[] = [
   { v: "power", label: "Power" }, { v: "octave", label: "Octave" },
 ];
 
+const NO_SAMPLES: EdSample[] = [];
+
 /** Sensible starting settings per instrument. */
 function styleFor(i: EdInstrument): EdStyle {
   const s = { ...DEFAULT_STYLE };
-  if (i === "pad" || i === "strings") s.reverb = 0.35;
-  if (i === "pluck" || i === "bell") Object.assign(s, { reverb: 0.25, echo: 0.2 });
-  if (i === "bass" || i === "808") s.reverb = 0;
-  if (i === "drums") s.reverb = 0.05;
-  if (i === "guitar") Object.assign(s, { play: "strum", strum_ms: 28 });
+  const g = INST[i]?.group;
+  if (g === "Strings & orchestra" || g === "Voices" || /pad/.test(i)) s.reverb = 0.35;
+  if (g === "Mallets & bells" || i === "pluck" || i === "music-box" || i === "celesta") Object.assign(s, { reverb: 0.25, echo: 0.15 });
+  if (g === "Bass") s.reverb = 0;
+  if (isKit(i)) s.reverb = 0.06;
+  if (i === "kit-fx") s.reverb = 0.2;
+  if (i === "glasses" || i === "wine-glass" || i === "cups" || i === "bottles") s.reverb = 0.2;
+  if (["guitar", "steel-guitar", "ukulele"].includes(i)) Object.assign(s, { play: "strum", strum_ms: 28 });
+  if (i === "harp") Object.assign(s, { play: "strum", strum_ms: 60 });
   return s;
 }
 
@@ -218,6 +225,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
       if (s.settings?.snap) setSnap(s.settings.snap);
       if (s.settings?.zoom) setZoom(s.settings.zoom);
       if (s.settings?.in_key === false) setInKey(false);
+      if (s.samples?.length) engine.current.samples(s.samples, (id) => editorApi.sampleUrl(eid, id)).catch(() => undefined);
       fetch(editorApi.fileUrl(eid, "beat.json")).then((r) => r.json()).then((p) => !dead && setPeaks(p)).catch(() => undefined);
       engine.current.load(editorApi.fileUrl(eid, "beat.flac")).then(() => !dead && setReady(true))
         .catch((e) => !dead && setErr(`The beat could not be loaded in the browser: ${e.message || e}`));
@@ -320,6 +328,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
   }, []);
 
   const track = doc?.tracks.find((t) => t.id === sel) ?? null;
+  const samples: EdSample[] = sess?.samples ?? NO_SAMPLES;
   const setTrack = (id: string, fn: (t: EdTrack) => EdTrack, undoable = true) =>
     (undoable ? edit : live)((d) => ({ ...d, tracks: d.tracks.map((t) => (t.id === id ? fn(t) : t)) }));
   const setStyle = (patch: Partial<EdStyle>, undoable = true) =>
@@ -400,12 +409,18 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
     if (!doc) return;
     const n = doc.tracks.filter((t) => t.instrument === inst).length;
     const t: EdTrack = {
-      id: newId(), name: INST[inst].name + (n ? ` ${n + 1}` : ""), instrument: inst, notes: [], gain: 0.8, pan: 0,
+      id: newId(), name: soundName(inst, samples) + (n ? ` ${n + 1}` : ""), instrument: inst, notes: [], gain: 0.8, pan: 0,
       mute: false, solo: false, style: styleFor(inst),
     };
     edit((d) => ({ ...d, tracks: [...d.tracks, t] }));
     setSel(t.id);
     setAdding(false);
+    engine.current.stopPreview();
+  };
+  /** New sounds from the server (recorded, renamed, deleted): keep the session and the player in step. */
+  const gotSession = (s: EditorSession) => {
+    setSess((old) => (old ? { ...old, samples: s.samples ?? [] } : s));
+    engine.current.samples(s.samples ?? [], (id) => editorApi.sampleUrl(eid, id)).catch((e) => setErr(`A sound could not be loaded: ${e.message || e}`));
   };
   const removeTrack = (id: string) => {
     const t = doc?.tracks.find((x) => x.id === id);
@@ -426,6 +441,31 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
     setSel(c.id);
   };
 
+  /** Another sound for a track. Kit to kit keeps the groove (kick stays kick); kit to melody can't carry notes over. */
+  const switchSound = (t: EdTrack, inst: string) => {
+    const was = isKit(t.instrument);
+    const now = isKit(inst);
+    let notes = t.notes;
+    if (was !== now) {
+      if (notes.length && !confirm("Drum hits and melody notes don't map onto each other. Switch and clear this track's notes?")) return;
+      notes = [];
+    } else if (was && now && inst !== t.instrument) {
+      const from = kitRows(t.instrument, samples) ?? [];
+      const to = kitRows(inst, samples) ?? [];
+      const role = (p: number) => from.find((x) => x.p === p)?.role;
+      const same = from.length === to.length && from.every((x, k) => x.p === to[k].p);
+      notes = same ? notes : notes.flatMap((n) => {
+        const r = role(n.p);
+        const p = r ? to.find((x) => x.role === r)?.p : undefined;
+        return p == null ? [] : [{ ...n, p }];
+      });
+      if (notes.length < t.notes.length &&
+        !confirm(`${t.notes.length - notes.length} of the ${t.notes.length} hits have no matching sound in the new kit and will be dropped. Switch?`)) return;
+    }
+    const keepName = t.name === soundName(t.instrument, samples);
+    setTrack(t.id, (x) => ({ ...x, instrument: inst, notes, name: keepName ? soundName(inst, samples) : x.name }));
+  };
+
   // ---------------------------------------------------------------- export
   const exportMix = async () => {
     if (!doc || !sess || !engine.current.buffer) return;
@@ -433,6 +473,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
     setExp({ busy: true, progress: 0 });
     try {
       await flush();
+      await engine.current.samples(samples, (id) => editorApi.sampleUrl(eid, id));
       const blob = await renderMix({ ...doc, duration: sess.duration }, engine.current.buffer,
         (p) => setExp({ busy: true, progress: p }));
       const s = await editorApi.mix(eid, blob);
@@ -452,7 +493,11 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
   const beatNo = Math.floor(((posBeat % doc.beats_per_bar) + doc.beats_per_bar) % doc.beats_per_bar) + 1;
   const totalBeats = Math.ceil((sess.duration - doc.offset) / spb) + doc.beats_per_bar;
   const loopBeats = loopOn ? loop : null;
-  const ghosts = doc.tracks.filter((t) => t.id !== sel && t.instrument !== "drums").flatMap((t) => t.notes);
+  const ghosts = doc.tracks.filter((t) => t.id !== sel && !isKit(t.instrument)).flatMap((t) => t.notes);
+  const kit = track ? kitRows(track.instrument, samples) : null;
+  const pieces: Piece[] = track && isKit(track.instrument) && track.instrument !== "kit-custom" ? INST[track.instrument]?.pieces ?? [] : [];
+  const canGroove = !!kit && groovable(pieces);
+  const low = track ? INST[track.instrument]?.group === "Bass" : false;
   const outOfDate = sess.mixed && lastEdit.current > sess.mixed.at * 1000;
   const changeBpm = (b: number) => edit((d) => ({ ...d, bpm: Math.min(220, Math.max(40, Math.round(b * 100) / 100)) }));
   const setOffset = (o: number) => edit((d) => ({ ...d, offset: Math.min(60, Math.max(0, Math.round(o * 10000) / 10000)) }));
@@ -563,7 +608,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
             {doc.tracks.map((t) => (
               <div key={t.id} className={`ed-track-head ${t.id === sel ? "on" : ""}`} onClick={() => setSel(t.id)}>
                 <span className="dot" style={{ background: colors[t.id] }} />
-                <span className="ed-track-name" title={INST[t.instrument].name}>{t.name}</span>
+                <span className="ed-track-name" title={soundName(t.instrument, samples)}>{t.name}</span>
                 <button className={`ms ${t.mute ? "on" : ""}`} title="Mute"
                   onClick={(e) => { e.stopPropagation(); setTrack(t.id, (x) => ({ ...x, mute: !x.mute })); }}>M</button>
                 <button className={`ms solo ${t.solo ? "on" : ""}`} title="Solo"
@@ -586,19 +631,8 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
           {!adding ? (
             <button className="btn small" onClick={() => setAdding(true)} disabled={doc.tracks.length >= 24}>+ Add instrument</button>
           ) : (
-            <div className="ed-picker">
-              {(["Keys", "Strings & winds", "Synth", "Bass", "Percussion"] as const).map((g) => (
-                <div key={g} className="ed-picker-group">
-                  <div className="muted small">{g}</div>
-                  <div className="chips">
-                    {INSTRUMENTS.filter((i) => i.group === g).map((i) => (
-                      <button key={i.id} className="chip" title={i.hint} onClick={() => addTrack(i.id)}>{i.name}</button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-              <button className="btn tiny ghost" onClick={() => setAdding(false)}>Cancel</button>
-            </div>
+            <SoundPicker eid={eid} engine={engine.current} samples={samples} onAdd={addTrack}
+              onClose={() => setAdding(false)} onSession={gotSession} onError={setErr} />
           )}
           {!doc.tracks.length && !adding && <span className="muted small">Add an instrument to start placing notes on the beat.</span>}
         </div>
@@ -615,17 +649,20 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
             </div>
             <label className="ed-ctl">
               <span>Instrument</span>
-              <select className="select" value={track.instrument} onChange={(e) => {
-                const inst = e.target.value as EdInstrument;
-                const toDrums = (inst === "drums") !== (track.instrument === "drums");
-                if (toDrums && track.notes.length && !confirm("Drum notes and melody notes don't map onto each other. Switch and clear this track's notes?")) return;
-                setTrack(track.id, (t) => ({ ...t, instrument: inst, notes: toDrums ? [] : t.notes, name: t.name === INST[t.instrument].name ? INST[inst].name : t.name }));
-              }}>
-                {(["Keys", "Strings & winds", "Synth", "Bass", "Percussion"] as const).map((g) => (
+              <select className="select" value={track.instrument} onChange={(e) => switchSound(track, e.target.value)}>
+                {GROUPS.filter((g) => g !== "Your sounds").map((g) => (
                   <optgroup key={g} label={g}>
-                    {INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                    {INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{i.name}{i.kit ? " (kit)" : ""}</option>)}
                   </optgroup>
                 ))}
+                {(samples.length > 0 || track.instrument === "kit-custom" || track.instrument.startsWith("sample:")) && (
+                  <optgroup label="Your sounds">
+                    {(samples.length > 0 || track.instrument === "kit-custom") && <option value="kit-custom">Your kit (kit)</option>}
+                    {samples.map((x) => <option key={x.id} value={`sample:${x.id}`}>{x.name}</option>)}
+                    {track.instrument.startsWith("sample:") && !samples.some((x) => `sample:${x.id}` === track.instrument) &&
+                      <option value={track.instrument}>Missing sound</option>}
+                  </optgroup>
+                )}
               </select>
             </label>
             <Slider label="Volume" min={0} max={1.5} step={0.01} value={track.gain} show={`${Math.round(track.gain * 100)}%`}
@@ -636,7 +673,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
 
             <div className="ed-sub">How it's played</div>
             <div className="seg ed-seg">
-              {PLAYS.filter((p) => track.instrument !== "drums" || p.v === "written" || p.v === "repeat").map((p) => (
+              {PLAYS.filter((p) => !kit || p.v === "written" || p.v === "repeat").map((p) => (
                 <button key={p.v} className={track.style.play === p.v ? "on" : ""} title={p.hint} onClick={() => setStyle({ play: p.v })}>{p.label}</button>
               ))}
             </div>
@@ -662,7 +699,11 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
             <Slider label="Humanize" min={0} max={1} step={0.01} value={track.style.humanize}
               show={track.style.humanize ? `${Math.round(track.style.humanize * 100)}%` : "off"} hint="Tiny timing and loudness changes, like a real player"
               begin={begin} onChange={(v) => setStyle({ humanize: v }, false)} />
-            {track.instrument !== "drums" && (
+            <Slider label={kit ? "Pitch" : "Transpose"} min={-12} max={12} step={1} value={track.style.tune ?? 0}
+              show={!track.style.tune ? "as is" : `${track.style.tune > 0 ? "+" : ""}${track.style.tune} semitone${Math.abs(track.style.tune) === 1 ? "" : "s"}`}
+              hint={kit ? "Tune the whole kit up or down: a lower cup, a higher knock" : "Shift every note up or down in semitones"}
+              begin={begin} onChange={(v) => setStyle({ tune: v }, false)} />
+            {!kit && (
               <>
                 <Slider label="Note length" min={0.2} max={2} step={0.05} value={track.style.length}
                   show={track.style.length < 0.6 ? "short (staccato)" : track.style.length > 1.3 ? "long (legato)" : `${Math.round(track.style.length * 100)}%`}
@@ -706,7 +747,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
                 <span className="muted small">Zoom</span>
                 <button className="btn tiny ghost" onClick={() => setZoom((z) => Math.min(320, z * 1.4))} title="Zoom in">+</button>
               </span>
-              {track.instrument !== "drums" && (
+              {!kit && (
                 <>
                   <div className="seg">
                     {CHORDS.map((c) => (
@@ -721,16 +762,15 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
                 </>
               )}
               <span style={{ marginLeft: "auto" }} />
-              <Fill track={track} bars={viewBars} onFill={(notes, replace) => setTrack(track.id, (t) => {
+              {(!kit || canGroove) && <Fill drums={!!kit} bars={viewBars} onFill={(notes, replace) => setTrack(track.id, (t) => {
                 const a = fillFrom;
                 const b = fillFrom + viewBars * doc.beats_per_bar;
                 const kept = replace ? t.notes.filter((n) => n.t < a || n.t >= b) : t.notes;
                 return { ...t, notes: [...kept, ...notes] };
-              })} make={(id, seventh) => track.instrument === "drums"
-                ? drumPattern(id, fillFrom, viewBars, doc.beats_per_bar)
-                : progression(id, doc.key, fillFrom, viewBars, doc.beats_per_bar, seventh,
-                  track.instrument === "bass" || track.instrument === "808" ? 40 : 60).filter((n, _, all) =>
-                  track.instrument === "bass" || track.instrument === "808" ? n.p === Math.min(...all.filter((m) => m.t === n.t).map((m) => m.p)) : true)} />
+              })} make={(id, seventh) => kit
+                ? drumPattern(id, fillFrom, viewBars, doc.beats_per_bar, roleMap(pieces))
+                : progression(id, doc.key, fillFrom, viewBars, doc.beats_per_bar, seventh, low ? 40 : 60).filter((n, _, all) =>
+                  low ? n.p === Math.min(...all.filter((m) => m.t === n.t).map((m) => m.p)) : true)} />}
               {track.notes.length > 0 && (
                 <button className="btn tiny ghost danger" onClick={() => {
                   if (confirm(`Clear all ${track.notes.length} notes on ${track.name}?`)) setTrack(track.id, (t) => ({ ...t, notes: [] }));
@@ -739,7 +779,7 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
             </div>
             <PianoRoll
               ref={roll}
-              track={track} color={colors[track.id]} ghosts={ghosts} bpm={doc.bpm} offset={doc.offset}
+              track={track} kit={kit} color={colors[track.id]} ghosts={ghosts} bpm={doc.bpm} offset={doc.offset}
               beatsPerBar={doc.beats_per_bar} totalBeats={totalBeats} duration={sess.duration} peaks={peaks}
               keyInfo={doc.key} snap={snap} zoom={zoom} inKey={inKey && doc.key.tonic != null} chord={chord}
               playing={playing} getPos={getPos} loop={loopBeats}
@@ -751,7 +791,9 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
               onZoom={setZoom}
             />
             <div className="muted small ed-hint">
-              {track.instrument === "drums"
+              {kit && !kit.length
+                ? "Your kit has no sounds yet: record or upload some under + Add instrument → Your sounds."
+                : kit
                 ? "Click a square to add a hit, click it again to remove it. Drag to move. The bottom strip sets how hard each hit is."
                 : "Click to add a note · drag to move · drag its end to stretch · double-click or right-click to delete · drag on empty space to select several"}
               {" "}· ⌘D duplicates the selection · ⌘C / ⌘V copy and paste at the playhead · arrows move · space plays
@@ -806,12 +848,11 @@ function Slider(p: {
 }
 
 /** Starting points: a drum groove or chords in key, over the bars in view. */
-function Fill({ track, bars, make, onFill }: {
-  track: EdTrack; bars: number; make: (id: string, seventh: boolean) => EdNote[]; onFill: (n: EdNote[], replace: boolean) => void;
+function Fill({ drums, bars, make, onFill }: {
+  drums: boolean; bars: number; make: (id: string, seventh: boolean) => EdNote[]; onFill: (n: EdNote[], replace: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [seventh, setSeventh] = useState(false);
-  const drums = track.instrument === "drums";
   const list = drums ? DRUM_PATTERNS : PROGRESSIONS;
   if (!open) return <button className="btn tiny" onClick={() => setOpen(true)}>{drums ? "Add a groove…" : "Add chords…"}</button>;
   return (

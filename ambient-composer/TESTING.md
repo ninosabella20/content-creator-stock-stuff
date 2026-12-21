@@ -13,7 +13,7 @@ pulse; two leitmotifs (A and B) restated across cues in different keys, tempi an
 instrumentation; mixed WAV/MP3/FLAC files; 0:51–2:12 per cue (9:23 in total). It is a sketch
 orchestra, not a stand-in for a real recording – see limitations.
 
-## Automated tests (`python -m pytest -q`) – 102 passed, 2 skipped
+## Automated tests (`python -m pytest -q`) – 103 passed, 2 skipped
 
 | Area | What is verified |
 |---|---|
@@ -128,10 +128,28 @@ Automated (`tests/test_cleanup.py`):
   overlapping sounds the onset measure could not separate).
 - **Every instrument** rendered in one export (a chord or bass line each, no beat): all 15 make
   sound, no NaNs, levels between −17 and −36 dB RMS (the pluck is short by design), peaks below
-  −1.7 dB. The piano was then lowered 4 dB. The guitar's plucked-string model is within 4 cents of
-  true pitch from E2 to E5.
+  −1.7 dB. The piano was then lowered 4 dB.
+- **The sound library** (every instrument at a low, middle and high note, and every kit hit, rendered
+  offline in Chromium): none silent, no NaNs. Pitch, by autocorrelation: plucked strings 0–3 cents
+  from true pitch at all three notes. Before the fix, high notes on the harp, koto, sitar and banjo
+  were up to 47 cents flat, because the string loop ran a sample long; it is now an integer delay
+  plus an allpass for the fraction. Bells, glasses, cups, glock and pans put a pure sine exactly at
+  the note, with deliberately inharmonic partials above it (which confuse the autocorrelation
+  reading, not the ear). Levels: loudness over each note's first half second was compared with the
+  original instrument of its family, and 41 new instruments and 15 kit hits were trimmed (choir
+  ×4, accordion ×3, handpan ×0.55, 909 snare ×0.65…). The vowels' formants now widen on high notes,
+  where they had missed every harmonic and the choir dropped 10 dB.
+- **Your sounds** (`test_editor.py`): a 1250 Hz cup tap with 0.7 s of silence on each side comes
+  back pitched as D♯6 (87), trimmed to 0.3–0.8 s and levelled to ~0.89 peak; a short clap is
+  unpitched; rename, re-tune, delete, a silent file refused. Clips under a second are accepted.
+- **Browser (sounds)**: search "cup" finds *Tapped cups* and *Kitchen & desk*; ▶ previewed every
+  sound in every group; added Kitchen & desk with *Boom bap* (knock, desk slap and cup taps); uploaded
+  a cup tap (heard as D♯6) and played it as an instrument and as *Your kit*; switched the kit track to
+  World percussion with its groove kept (65 hits, none dropped); played; exported. No console errors.
+  Picker checked at phone width.
 - **Not verified**: how the instruments sound to a listener (they were checked by measurement
-  only), and Safari (FLAC decoding in the browser needs Safari 14.1 or later).
+  only), recording from a real microphone (the upload path it uses was tested), and Safari (FLAC
+  decoding in the browser needs Safari 14.1 or later).
 
 ## Defects found by testing and fixed
 

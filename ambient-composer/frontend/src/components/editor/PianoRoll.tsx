@@ -1,10 +1,11 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { EdKey, EdNote, EdTrack } from "../../types";
-import { DRUMS } from "../../editor/synth";
+import type { Piece } from "../../editor/synth";
 
 export type ChordKind = "note" | "triad" | "seventh" | "power" | "octave";
 
-const KEYS_W = 58;
+const KEYS_MELODIC = 58;
+const KEYS_KIT = 136;
 const STRIP = 34;
 const VEL = 58;
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
@@ -62,6 +63,7 @@ export interface RollHandle {
 
 interface Props {
   track: EdTrack;
+  kit: Piece[] | null; // the rows when the track is a kit
   color: string;
   ghosts: EdNote[];
   bpm: number;
@@ -95,14 +97,15 @@ type Drag =
 
 export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props, ref) {
   const p = props;
-  const drums = p.track.instrument === "drums";
+  const kit = p.kit;
+  const drums = !!kit;
   const rowH = drums ? 24 : 14;
-  const rows = drums ? DRUMS.length : TOP - BOTTOM + 1;
-  const pitchOfRow = useCallback((r: number) => (drums ? DRUMS[r]?.p : TOP - r), [drums]);
-  const rowOfPitch = useCallback(
-    (pp: number) => (drums ? DRUMS.findIndex((d) => d.p === pp) : TOP - pp),
-    [drums],
-  );
+  const KEYS_W = drums ? KEYS_KIT : KEYS_MELODIC;
+  const keysRef = useRef(KEYS_W);
+  keysRef.current = KEYS_W;
+  const rows = kit ? Math.max(1, kit.length) : TOP - BOTTOM + 1;
+  const pitchOfRow = useCallback((r: number) => (kit ? kit[r]?.p : TOP - r), [kit]);
+  const rowOfPitch = useCallback((pp: number) => (kit ? kit.findIndex((d) => d.p === pp) : TOP - pp), [kit]);
 
   const box = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
@@ -171,9 +174,9 @@ export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props,
       const z = propsRef.current.zoom;
       const nz = Math.min(320, Math.max(8, z * Math.pow(1.0015, -e.deltaY)));
       const rect = el.getBoundingClientRect();
-      const bx = (el.scrollLeft + e.clientX - rect.left - KEYS_W) / z;
+      const bx = (el.scrollLeft + e.clientX - rect.left - keysRef.current) / z;
       propsRef.current.onZoom(nz);
-      requestAnimationFrame(() => (el.scrollLeft = Math.max(0, bx * nz - (e.clientX - rect.left - KEYS_W))));
+      requestAnimationFrame(() => (el.scrollLeft = Math.max(0, bx * nz - (e.clientX - rect.left - keysRef.current))));
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -368,7 +371,7 @@ export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props,
     g.beginPath();
     g.rect(0, STRIP, KEYS_W, gridBottom - STRIP);
     g.clip();
-    g.font = drums ? "10.5px Inter, sans-serif" : "9.5px Inter, sans-serif";
+    g.font = drums ? "11px Inter, sans-serif" : "9.5px Inter, sans-serif";
     for (let r = r0; r <= r1; r++) {
       const pp = pitchOfRow(r);
       const y = yOfRow(r);
@@ -376,7 +379,11 @@ export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props,
         g.fillStyle = r % 2 ? "#1a1d2a" : "#1e2131";
         g.fillRect(0, y, KEYS_W, rowH - 1);
         g.fillStyle = "rgba(230,227,238,0.85)";
-        g.fillText(DRUMS[r].name, 5, y + rowH / 2 + 3.5);
+        if (kit![r]) {
+          let name = kit![r].name;
+          while (name.length > 3 && g.measureText(name).width > KEYS_W - 8) name = name.slice(0, -2) + "…";
+          g.fillText(name, 5, y + rowH / 2 + 3.5);
+        }
         continue;
       }
       const black = [1, 3, 6, 8, 10].includes(pp % 12);
@@ -430,7 +437,7 @@ export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props,
       if (el && !drag.current) {
         const b = (P.getPos() - P.offset) / (60 / P.bpm);
         const x = b * P.zoom;
-        const visible = el.clientWidth - KEYS_W;
+        const visible = el.clientWidth - keysRef.current;
         if (x < el.scrollLeft || x > el.scrollLeft + visible - 20) el.scrollLeft = Math.max(0, x - 30);
       }
       draw();
@@ -594,6 +601,7 @@ export const PianoRoll = forwardRef<RollHandle, Props>(function PianoRoll(props,
       const t = Math.max(0, snapFloor(beatAt(x)));
       if (t >= p.totalBeats) return;
       let root = pitchOfRow(r);
+      if (root == null) return; // a kit with no sounds yet
       if (!drums && p.inKey) root = toKey(root, scale);
       const ps = drums ? [root] : chordOf(root, p.chord, scale).filter((q) => q <= 127);
       const len = drums ? p.snap : Math.max(p.snap, lastLen.current);

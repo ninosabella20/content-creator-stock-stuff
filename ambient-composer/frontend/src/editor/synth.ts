@@ -4,193 +4,27 @@
  * (OfflineAudioContext): what you hear is what you get.
  */
 import type { EdInstrument } from "../types";
+import { BY_ID, playSample, sampleById, sampleByNumber, type Note, type Piece, type Sample } from "./library";
 
-export interface InstrumentInfo {
-  id: EdInstrument;
-  name: string;
-  group: "Keys" | "Strings & winds" | "Synth" | "Bass" | "Percussion";
-  range: [number, number]; // a comfortable range (MIDI) for the piano roll's start position
-  hint: string;
+export { GROUPS, LIBRARY as INSTRUMENTS, BY_ID as INST } from "./library";
+export type { InstrumentInfo, Piece, Sample } from "./library";
+
+/** The kit's rows for a track: the instrument's pieces, or your own recorded sounds for "Your kit". */
+export function kitRows(inst: string, samples: Sample[]): Piece[] | null {
+  if (inst === "kit-custom") return [...samples].sort((a, b) => a.n - b.n).map((s) => ({ p: s.n, name: s.name }));
+  const i = BY_ID[inst];
+  return i?.kit ? i.pieces ?? [] : null;
 }
+export const isKit = (inst: string) => inst === "kit-custom" || !!BY_ID[inst]?.kit;
 
-export const INSTRUMENTS: InstrumentInfo[] = [
-  { id: "piano", name: "Piano", group: "Keys", range: [48, 84], hint: "Grand piano, rings out" },
-  { id: "keys", name: "Electric piano", group: "Keys", range: [48, 79], hint: "Soft bell-like keys, great for R&B and lo-fi" },
-  { id: "organ", name: "Organ", group: "Keys", range: [48, 79], hint: "Holds as long as the note" },
-  { id: "bell", name: "Bells", group: "Keys", range: [60, 96], hint: "Glassy, long ring" },
-  { id: "marimba", name: "Marimba", group: "Keys", range: [55, 88], hint: "Short wooden mallet hits" },
-  { id: "strings", name: "Strings", group: "Strings & winds", range: [43, 84], hint: "Section strings, slow swell" },
-  { id: "guitar", name: "Guitar", group: "Strings & winds", range: [40, 76], hint: "Plucked nylon-style string" },
-  { id: "brass", name: "Brass", group: "Strings & winds", range: [48, 79], hint: "Bright stabs and swells" },
-  { id: "flute", name: "Flute", group: "Strings & winds", range: [60, 96], hint: "Breathy, with vibrato" },
-  { id: "pad", name: "Pad", group: "Synth", range: [48, 79], hint: "Wide, slow, ambient chords" },
-  { id: "lead", name: "Synth lead", group: "Synth", range: [55, 88], hint: "Cuts through for melodies" },
-  { id: "pluck", name: "Synth pluck", group: "Synth", range: [55, 88], hint: "Short and bright, made for arpeggios" },
-  { id: "bass", name: "Bass", group: "Bass", range: [28, 55], hint: "Round electric bass" },
-  { id: "808", name: "808", group: "Bass", range: [24, 48], hint: "Long sub bass with a punchy start" },
-  { id: "drums", name: "Drum kit", group: "Percussion", range: [36, 51], hint: "Kick, snare, claps, hats, toms, cymbals" },
-];
-export const INST = Object.fromEntries(INSTRUMENTS.map((i) => [i.id, i])) as Record<EdInstrument, InstrumentInfo>;
-
-/** The drum kit's pieces (General MIDI numbers), top row first. */
-export const DRUMS: { p: number; name: string }[] = [
-  { p: 49, name: "Crash" },
-  { p: 51, name: "Ride" },
-  { p: 46, name: "Open hat" },
-  { p: 42, name: "Closed hat" },
-  { p: 70, name: "Shaker" },
-  { p: 48, name: "High tom" },
-  { p: 45, name: "Mid tom" },
-  { p: 41, name: "Low tom" },
-  { p: 37, name: "Rim" },
-  { p: 39, name: "Clap" },
-  { p: 38, name: "Snare" },
-  { p: 36, name: "Kick" },
-];
-
-/** How a note is shaped at play time (from the track's settings). */
 export interface Voice {
   tone: number; // 0–1, darker to brighter
   attack: number; // 0–1, softer start
+  tune?: number; // kits: semitones up or down
+  bpm?: number; // for sounds that move in time with the song
 }
 
-const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
-const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-
-// ------------------------------------------------------------- shared buffers
-const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
-function noise(ctx: BaseAudioContext): AudioBuffer {
-  let b = noiseCache.get(ctx);
-  if (!b) {
-    b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const d = b.getChannelData(0);
-    let s = 12345;
-    for (let i = 0; i < d.length; i++) {
-      s = (s * 1103515245 + 12345) & 0x7fffffff; // fixed seed: export sounds like the preview
-      d[i] = (s / 0x7fffffff) * 2 - 1;
-    }
-    noiseCache.set(ctx, b);
-  }
-  return b;
-}
-
-const waveCache = new WeakMap<BaseAudioContext, Map<string, PeriodicWave>>();
-function wave(ctx: BaseAudioContext, name: string, amps: number[]): PeriodicWave {
-  let m = waveCache.get(ctx);
-  if (!m) waveCache.set(ctx, (m = new Map()));
-  let w = m.get(name);
-  if (!w) {
-    const real = new Float32Array(amps.length + 1);
-    const imag = new Float32Array(amps.length + 1);
-    amps.forEach((a, i) => (imag[i + 1] = a));
-    w = ctx.createPeriodicWave(real, imag);
-    m.set(name, w);
-  }
-  return w;
-}
-
-/** Plucked string (Karplus–Strong), one buffer per pitch and brightness. */
-const stringCache = new Map<string, AudioBuffer>();
-function pluckedString(ctx: BaseAudioContext, midi: number, bright: number): AudioBuffer {
-  const sr = ctx.sampleRate;
-  const key = `${sr}:${midi}:${Math.round(bright * 4)}`;
-  let b = stringCache.get(key);
-  if (b) return b;
-  const f = hz(midi);
-  const n = Math.round(sr * clamp(3.2 - (midi - 40) * 0.035, 1.2, 3.2));
-  b = new AudioBuffer({ length: n, numberOfChannels: 1, sampleRate: sr });
-  const out = b.getChannelData(0);
-  const period = sr / f;
-  const L = Math.floor(period);
-  const frac = period - L; // allpass-free fractional delay by linear interpolation keeps it in tune
-  const buf = new Float32Array(L + 2);
-  let s = midi * 7919;
-  const pickPos = 0.18;
-  for (let i = 0; i < buf.length; i++) {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    buf[i] = (s / 0x7fffffff) * 2 - 1;
-  }
-  // pluck position comb, and a softer pluck when darker
-  const lp = 0.25 + 0.55 * bright;
-  for (let k = 0; k < 2; k++) for (let i = 1; i < buf.length; i++) buf[i] = buf[i - 1] + lp * (buf[i] - buf[i - 1]);
-  const pp = Math.max(1, Math.round(L * pickPos));
-  for (let i = buf.length - 1; i >= pp; i--) buf[i] -= buf[i - pp];
-  const decay = clamp(0.996 + bright * 0.0025 - (midi - 52) * 0.00004, 0.99, 0.9993);
-  let idx = 0;
-  let prev = 0;
-  for (let i = 0; i < n; i++) {
-    const a = buf[idx % buf.length];
-    const nxt = buf[(idx + 1) % buf.length];
-    const v = a + (nxt - a) * frac;
-    out[i] = v;
-    const y = decay * 0.5 * (v + prev);
-    prev = v;
-    buf[idx % buf.length] = y;
-    idx++;
-    if (idx >= L + 1) idx = 0;
-  }
-  let peak = 0;
-  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]));
-  if (peak > 0) for (let i = 0; i < n; i++) out[i] /= peak;
-  stringCache.set(key, b);
-  return b;
-}
-
-// ------------------------------------------------------------- building blocks
-interface Env {
-  a: number; // attack s
-  d: number; // decay s (time constant)
-  s: number; // sustain level 0–1
-  r: number; // release s (time constant)
-}
-
-/** A gain envelope: rises, decays towards the sustain level, then releases after `end`. Returns when it's silent. */
-function envelope(g: GainNode, when: number, end: number, peak: number, e: Env): number {
-  const p = g.gain;
-  p.setValueAtTime(0, when);
-  const top = when + Math.max(0.002, e.a);
-  p.linearRampToValueAtTime(peak, top);
-  const holdEnd = Math.max(top, end);
-  if (e.s < 1) p.setTargetAtTime(peak * e.s, top, e.d);
-  // the level reached at note-off, then release
-  const atEnd = e.s >= 1 ? peak : peak * (e.s + (1 - e.s) * Math.exp(-(holdEnd - top) / e.d));
-  p.setValueAtTime(atEnd, holdEnd);
-  p.setTargetAtTime(0, holdEnd, e.r);
-  return holdEnd + e.r * 6;
-}
-
-function osc(ctx: BaseAudioContext, type: OscillatorType | PeriodicWave, f: number, detune = 0): OscillatorNode {
-  const o = ctx.createOscillator();
-  if (type instanceof PeriodicWave) o.setPeriodicWave(type);
-  else o.type = type;
-  o.frequency.value = f;
-  o.detune.value = detune;
-  return o;
-}
-
-function filter(ctx: BaseAudioContext, type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode {
-  const b = ctx.createBiquadFilter();
-  b.type = type;
-  b.frequency.value = clamp(f, 20, ctx.sampleRate / 2 - 100);
-  b.Q.value = q;
-  return b;
-}
-
-function noiseSrc(ctx: BaseAudioContext): AudioBufferSourceNode {
-  const s = ctx.createBufferSource();
-  s.buffer = noise(ctx);
-  s.loop = true;
-  return s;
-}
-
-/** Start sources at `when` and stop them at `stop` (so nothing keeps running). */
-function run(nodes: AudioScheduledSourceNode[], when: number, stop: number, offset?: number) {
-  for (const n of nodes) {
-    if (n instanceof AudioBufferSourceNode && offset !== undefined) n.start(when, offset);
-    else n.start(when);
-    n.stop(stop);
-  }
-}
+import { clamp, envelope, filter, hz, noiseSrc, osc, pluckedString, run, wave } from "./dsp";
 
 // ------------------------------------------------------------- melodic voices
 /**
@@ -199,12 +33,28 @@ function run(nodes: AudioScheduledSourceNode[], when: number, stop: number, offs
  */
 export function playNote(ctx: BaseAudioContext, out: AudioNode, inst: EdInstrument, midi: number, when: number,
   dur: number, vel: number, v: Voice): number {
-  if (inst === "drums") return playDrum(ctx, out, midi, when, vel, v);
   const f = hz(midi);
   const end = when + Math.max(0.03, dur);
   const bright = Math.pow(2, (v.tone - 0.5) * 3); // 0.35x–2.8x filter
   const soft = v.attack * v.attack * 0.6; // extra attack time
-  const level = 0.12 + 0.88 * Math.pow(vel, 1.4);
+  const info = BY_ID[inst];
+  const level = (0.12 + 0.88 * Math.pow(vel, 1.4)) * (info?.gain ?? 1);
+  const tm = Math.pow(2, (v.tune ?? 0) / 12);
+  const n: Note = { ctx, out, midi, f, when, end, dur: Math.max(0.03, dur), vel, level, bright, soft, tm, bpm: v.bpm ?? 120 };
+  if (inst.startsWith("sample:")) {
+    const s = sampleById(inst.slice(7));
+    return s ? playSample(n, s.id, Math.pow(2, (midi - s.root) / 12), true) : when;
+  }
+  if (inst === "kit-custom") {
+    const s = sampleByNumber(midi);
+    return s ? playSample({ ...n, level: n.level * 0.9 }, s.id, tm, false) : when;
+  }
+  if (inst === "drums") return playDrum(ctx, out, midi, when, vel, v, tm);
+  if (info?.kit) {
+    const piece = info.pieces?.find((x) => x.p === midi);
+    return piece?.play ? piece.play(piece.gain ? { ...n, level: n.level * piece.gain } : n) : when;
+  }
+  if (info?.play) return info.play(n);
   const amp = ctx.createGain();
   amp.connect(out);
   let stop: number;
@@ -445,7 +295,7 @@ export function playNote(ctx: BaseAudioContext, out: AudioNode, inst: EdInstrume
 }
 
 // ------------------------------------------------------------- drum kit
-function playDrum(ctx: BaseAudioContext, out: AudioNode, p: number, when: number, vel: number, v: Voice): number {
+function playDrum(ctx: BaseAudioContext, out: AudioNode, p: number, when: number, vel: number, v: Voice, tm = 1): number {
   const level = 0.15 + 0.85 * Math.pow(vel, 1.3);
   const bright = Math.pow(2, (v.tone - 0.5) * 2);
   const g = ctx.createGain();
@@ -461,31 +311,31 @@ function playDrum(ctx: BaseAudioContext, out: AudioNode, p: number, when: number
     return when + a + tau * 7;
   };
   const tom = (f: number) => {
-    const o = osc(ctx, "sine", f);
-    o.frequency.setValueAtTime(f * 1.6, when);
-    o.frequency.exponentialRampToValueAtTime(f, when + 0.06);
+    const o = osc(ctx, "sine", (f) * tm);
+    o.frequency.setValueAtTime((f * 1.6) * tm, when);
+    o.frequency.exponentialRampToValueAtTime((f) * tm, when + 0.06);
     return hit(o, ctx.createGain(), 0.55, 0.16);
   };
   switch (p) {
     case 36: {
-      const o = osc(ctx, "sine", 52);
-      o.frequency.setValueAtTime(160 * Math.sqrt(bright), when);
-      o.frequency.exponentialRampToValueAtTime(50, when + 0.07);
+      const o = osc(ctx, "sine", (52) * tm);
+      o.frequency.setValueAtTime((160 * Math.sqrt(bright)) * tm, when);
+      o.frequency.exponentialRampToValueAtTime((50) * tm, when + 0.07);
       const end = hit(o, ctx.createGain(), 0.95, 0.12);
       const c = noiseSrc(ctx);
-      hit(c, filter(ctx, "highpass", 2500, 0.7), 0.12 * bright, 0.006);
+      hit(c, filter(ctx, "highpass", (2500) * tm, 0.7), 0.12 * bright, 0.006);
       return end;
     }
     case 38: {
-      const o = osc(ctx, "triangle", 190);
-      o.frequency.setValueAtTime(260, when);
-      o.frequency.exponentialRampToValueAtTime(180, when + 0.04);
+      const o = osc(ctx, "triangle", (190) * tm);
+      o.frequency.setValueAtTime((260) * tm, when);
+      o.frequency.exponentialRampToValueAtTime((180) * tm, when + 0.04);
       hit(o, ctx.createGain(), 0.45, 0.06);
-      return hit(noiseSrc(ctx), filter(ctx, "bandpass", 3200 * bright, 0.6), 0.75, 0.09);
+      return hit(noiseSrc(ctx), filter(ctx, "bandpass", (3200 * bright) * tm, 0.6), 0.75, 0.09);
     }
     case 39: {
       // three quick bursts and a tail
-      const bp = filter(ctx, "bandpass", 1300 * bright, 1.2);
+      const bp = filter(ctx, "bandpass", (1300 * bright) * tm, 1.2);
       const n = noiseSrc(ctx);
       const e = ctx.createGain();
       e.gain.setValueAtTime(0, when);
@@ -500,16 +350,16 @@ function playDrum(ctx: BaseAudioContext, out: AudioNode, p: number, when: number
       return when + 0.6;
     }
     case 37: {
-      const o = osc(ctx, "triangle", 420);
-      hit(o, filter(ctx, "highpass", 300), 0.5, 0.012);
-      return hit(noiseSrc(ctx), filter(ctx, "bandpass", 2400 * bright, 2), 0.4, 0.015);
+      const o = osc(ctx, "triangle", (420) * tm);
+      hit(o, filter(ctx, "highpass", (300) * tm), 0.5, 0.012);
+      return hit(noiseSrc(ctx), filter(ctx, "bandpass", (2400 * bright) * tm, 2), 0.4, 0.015);
     }
     case 42:
-      return hit(noiseSrc(ctx), filter(ctx, "highpass", 7000 * bright, 0.8), 0.32, 0.028);
+      return hit(noiseSrc(ctx), filter(ctx, "highpass", (7000 * bright) * tm, 0.8), 0.32, 0.028);
     case 46:
-      return hit(noiseSrc(ctx), filter(ctx, "highpass", 6500 * bright, 0.8), 0.28, 0.22);
+      return hit(noiseSrc(ctx), filter(ctx, "highpass", (6500 * bright) * tm, 0.8), 0.28, 0.22);
     case 70:
-      return hit(noiseSrc(ctx), filter(ctx, "bandpass", 6000 * bright, 1.5), 0.3, 0.035, 0.012);
+      return hit(noiseSrc(ctx), filter(ctx, "bandpass", (6000 * bright) * tm, 1.5), 0.3, 0.035, 0.012);
     case 41:
       return tom(90);
     case 45:
@@ -517,13 +367,13 @@ function playDrum(ctx: BaseAudioContext, out: AudioNode, p: number, when: number
     case 48:
       return tom(180);
     case 49: {
-      hit(noiseSrc(ctx), filter(ctx, "bandpass", 5000 * bright, 0.5), 0.25, 0.12);
-      return hit(noiseSrc(ctx), filter(ctx, "highpass", 4500 * bright, 0.6), 0.32, 0.75);
+      hit(noiseSrc(ctx), filter(ctx, "bandpass", (5000 * bright) * tm, 0.5), 0.25, 0.12);
+      return hit(noiseSrc(ctx), filter(ctx, "highpass", (4500 * bright) * tm, 0.6), 0.32, 0.75);
     }
     case 51: {
-      const o = osc(ctx, "square", 5200 * bright);
-      hit(o, filter(ctx, "highpass", 4000), 0.04, 0.4);
-      return hit(noiseSrc(ctx), filter(ctx, "highpass", 8000 * bright, 0.8), 0.16, 0.45);
+      const o = osc(ctx, "square", (5200 * bright) * tm);
+      hit(o, filter(ctx, "highpass", (4000) * tm), 0.04, 0.4);
+      return hit(noiseSrc(ctx), filter(ctx, "highpass", (8000 * bright) * tm, 0.8), 0.16, 0.45);
     }
     default:
       return tom(110);

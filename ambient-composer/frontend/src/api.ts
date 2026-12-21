@@ -260,6 +260,7 @@ export const singApi = {
 const ED = (id: string) => `/api/editor/${id}`;
 export type EditorPatch = Partial<Pick<EditorSession, "name" | "bpm" | "offset" | "beats_per_bar" | "beat_gain" | "tracks" | "settings">> & {
   key?: { tonic: number | null; mode: "major" | "minor" | null };
+  samples?: { id: string; name?: string; root?: number }[];
 };
 
 export const editorApi = {
@@ -284,4 +285,12 @@ export const editorApi = {
   },
   fileUrl: (id: string, name: "beat.flac" | "beat.json" | "mix.mp3", v = 0) => `${ED(id)}/files/${name}?v=${v}`,
   downloadUrl: (id: string, fmt: "mp3" | "wav" | "flac") => `${ED(id)}/download.${fmt}`,
+  /** Your own sounds: recorded or uploaded, trimmed and levelled by the server. */
+  addSample: (id: string, file: Blob, name: string) => {
+    const fd = new FormData();
+    fd.append("file", file, name);
+    return req<EditorSession>("POST", `${ED(id)}/samples`, fd);
+  },
+  removeSample: (id: string, sid: string) => req<EditorSession>("DELETE", `${ED(id)}/samples/${sid}`),
+  sampleUrl: (id: string, sid: string) => `${ED(id)}/samples/${sid}.flac`,
 };

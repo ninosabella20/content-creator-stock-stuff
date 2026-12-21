@@ -673,9 +673,7 @@ export interface CleanSong {
 }
 
 // ------------------------------------------------------------ editor
-export type EdInstrument =
-  | "piano" | "keys" | "organ" | "strings" | "pad" | "brass" | "flute" | "lead" | "pluck" | "guitar" | "bell"
-  | "marimba" | "bass" | "808" | "drums";
+export type EdInstrument = string; // an id from the sound library, or "sample:<id>" for a sound you recorded
 export type EdPlay = "written" | "strum" | "arp-up" | "arp-down" | "arp-updown" | "repeat";
 export interface EdNote {
   id: string;
@@ -695,6 +693,7 @@ export interface EdStyle {
   attack: number; // 0–1, softer start
   tone: number; // 0–1, darker to brighter
   octave: number;
+  tune?: number; // semitones (kits: the whole kit up or down)
   reverb: number; // 0–1
   echo: number; // 0–1
 }
@@ -708,6 +707,14 @@ export interface EdTrack {
   mute: boolean;
   solo: boolean;
   style: EdStyle;
+}
+export interface EdSample {
+  id: string;
+  n: number; // its row in "Your kit"
+  name: string;
+  duration: number;
+  root: number; // the MIDI note it sounds at
+  pitched: boolean;
 }
 export interface EdKey { tonic: number | null; mode: "major" | "minor" | null; label: string }
 export interface EditorSession {
@@ -726,6 +733,7 @@ export interface EditorSession {
   tracks: EdTrack[];
   mixed: { at: number; duration: number; note: string | null } | null;
   settings?: { snap?: number; zoom?: number; in_key?: boolean };
+  samples?: EdSample[];
 }
 export interface EditorListItem {
   id: string;

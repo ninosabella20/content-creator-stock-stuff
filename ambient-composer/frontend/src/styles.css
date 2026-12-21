@@ -522,8 +522,23 @@ a { color: var(--accent); }
 .ms.on { background: rgba(247, 118, 142, 0.3); color: #fff; border-color: rgba(247, 118, 142, 0.6); }
 .ms.solo.on { background: rgba(246, 193, 119, 0.3); border-color: rgba(246, 193, 119, 0.6); }
 .overview { min-width: 0; padding-left: 8px; }
-.ed-picker { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
-.ed-picker-group { display: flex; flex-direction: column; gap: 4px; }
+.ed-picker { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.ed-groups .chip .muted { font-size: 11px; margin-left: 3px; }
+.ed-sounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; max-height: 340px; overflow-y: auto; padding-right: 2px; }
+.ed-sound { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); cursor: pointer; min-width: 0; }
+.ed-sound:hover { border-color: var(--line-2); background: var(--panel-2); }
+.ed-sound.ed-mine { cursor: default; align-items: flex-start; }
+.ed-sound-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ed-sound-text .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-sound-name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-hear { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-2); background: rgba(0, 0, 0, 0.25);
+  color: var(--accent); cursor: pointer; font-size: 11px; display: grid; place-items: center; }
+.ed-hear:hover, .ed-hear.on { background: var(--accent); color: #111; }
+.ed-add { flex: none; font-size: 12px; color: var(--muted); opacity: 0; }
+.ed-sound:hover .ed-add { opacity: 1; color: var(--accent); }
+.ed-yours .input.small { padding: 4px 6px; font-size: 13px; width: 100%; }
+.stack.tight { gap: 4px; }
 .ed-work { display: grid; grid-template-columns: 270px 1fr; gap: 12px; align-items: start; }
 .ed-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px; position: sticky; top: 72px; max-height: calc(100vh - 90px); overflow: auto; }
 .ed-panel > * { flex-shrink: 0; }
@@ -545,3 +560,5 @@ a { color: var(--accent); }
   .ed-panel { position: static; max-height: none; }
   .ed-lanes { grid-template-columns: 120px 1fr; }
 }
+.ed-yours .ed-sounds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.ed-mine .ed-sound-text .muted { white-space: normal; }

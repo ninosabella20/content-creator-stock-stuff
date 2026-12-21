@@ -1,5 +1,6 @@
 /** Ready-made starting points: drum grooves and chord progressions in the song's key. */
 import type { EdKey, EdNote } from "../types";
+import type { Piece, Role } from "./library";
 import { chordOf, newId, scaleOf } from "../components/editor/PianoRoll";
 
 export const DRUM_PATTERNS: { id: string; name: string }[] = [
@@ -42,12 +43,36 @@ function bar(id: string, i: number): [number, number, number][] {
   return out;
 }
 
-export function drumPattern(id: string, fromBeat: number, bars: number, beatsPerBar: number): EdNote[] {
+const GM_ROLE: Record<number, Role> = { 36: "kick", 38: "snare", 39: "clap", 42: "hat", 46: "open" };
+const FALLBACK: Record<Role, Role[]> = {
+  kick: [], snare: ["clap"], clap: ["snare"], hat: ["perc"], open: ["hat", "perc"], perc: ["hat"],
+};
+
+/** Which of a kit's rows plays each part of a groove (by the pieces' roles), or null when the kit has no such part. */
+export function roleMap(pieces: Piece[]): (gm: number) => number | null {
+  const find = (r: Role) => pieces.find((x) => x.role === r)?.p;
+  return (gm) => {
+    const r = GM_ROLE[gm];
+    if (!r) return null;
+    for (const c of [r, ...FALLBACK[r]]) {
+      const p = find(c);
+      if (p != null) return p;
+    }
+    return null;
+  };
+}
+
+/** Kits a groove makes sense on: ones with at least a kick or snare part. */
+export const groovable = (pieces: Piece[]) => pieces.some((x) => x.role === "kick" || x.role === "snare" || x.role === "clap");
+
+export function drumPattern(id: string, fromBeat: number, bars: number, beatsPerBar: number,
+  map: (gm: number) => number | null = (gm) => gm): EdNote[] {
   const notes: EdNote[] = [];
   const t0 = Math.floor(fromBeat / beatsPerBar) * beatsPerBar;
   for (let i = 0; i < bars; i++) {
-    for (const [b, p, v] of bar(id, i)) {
-      if (b >= beatsPerBar) continue;
+    for (const [b, gm, v] of bar(id, i)) {
+      const p = map(gm);
+      if (b >= beatsPerBar || p == null) continue;
       notes.push({ id: newId(), t: Math.round((t0 + i * beatsPerBar + b) * 1000) / 1000, d: 0.25, p, v });
     }
   }

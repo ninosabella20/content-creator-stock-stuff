@@ -706,6 +706,33 @@ def editor_mix(eid: str, file: UploadFile = File(...)):
         tmp.unlink(missing_ok=True)
 
 
+@app.post("/api/editor/{eid}/samples")
+def editor_add_sample(eid: str, file: UploadFile = File(...)):
+    _ed(eid)
+    tmp = _save_upload(file)
+    try:
+        return editor.add_sample(eid, file.filename or "Sound", tmp)
+    except editor.UserError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@app.delete("/api/editor/{eid}/samples/{sid}")
+def editor_remove_sample(eid: str, sid: str):
+    _ed(eid)
+    return editor.remove_sample(eid, sid)
+
+
+@app.get("/api/editor/{eid}/samples/{sid}.flac")
+def editor_sample_file(eid: str, sid: str):
+    _ed(eid)
+    try:
+        return FileResponse(editor.sample_file(eid, sid), media_type="audio/flac", headers={"Cache-Control": "max-age=31536000"})
+    except KeyError:
+        raise HTTPException(404, "Not found")
+
+
 @app.get("/api/editor/{eid}/files/{name}")
 def editor_file(eid: str, name: str):
     _ed(eid)

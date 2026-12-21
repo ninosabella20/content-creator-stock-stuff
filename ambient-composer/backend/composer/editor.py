@@ -28,6 +28,8 @@ MAX_UPLOAD_MB = 1024
 MAX_SECONDS = 20 * 60
 MAX_TRACKS = 24
 MAX_NOTES = 20000
+MAX_SAMPLES = 40
+MAX_SAMPLE_SECONDS = 12
 PITCHES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
@@ -222,6 +224,16 @@ def patch(eid: str, body: dict) -> dict:
                         "label": f"{PITCHES[tonic]} {mode}" if tonic is not None and mode else "None"}
         if "tracks" in body:
             d["tracks"] = _clean_tracks(body["tracks"])
+        if "samples" in body and isinstance(body["samples"], list):
+            changes = {str(x.get("id")): x for x in body["samples"] if isinstance(x, dict)}
+            for smp in d.get("samples", []):
+                c = changes.get(smp["id"])
+                if not c:
+                    continue
+                if str(c.get("name", "")).strip():
+                    smp["name"] = str(c["name"]).strip()[:60]
+                if "root" in c:
+                    smp["root"] = int(_num(c["root"], 0, 127, smp["root"]))
         if "settings" in body and isinstance(body["settings"], dict):
             d["settings"] = {k: v for k, v in body["settings"].items() if isinstance(k, str)}
         _save(d)
@@ -277,6 +289,91 @@ def save_mix(eid: str, tmp: Path) -> dict:
         d["mixed"] = {"at": time.time(), "duration": round(len(x) / audio_io.SR, 2), "note": note}
         _save(d)
     return d
+
+
+# --------------------------------------------------------------- your own sounds
+def _trim(x: np.ndarray) -> np.ndarray:
+    """Cuts the silence before and after the sound, and levels it to just under full scale."""
+    m = np.abs(audio_io.to_mono(x)) if x.ndim == 2 else np.abs(x)
+    peak = float(m.max()) if len(m) else 0.0
+    if peak < 1e-4:
+        raise UserError("That sound is silent.")
+    loud = np.flatnonzero(m > peak * 10 ** (-45 / 20))
+    sr = audio_io.SR
+    a = max(0, int(loud[0]) - int(0.004 * sr))
+    b = min(len(m), int(loud[-1]) + int(0.06 * sr))
+    y = x[a:b][: MAX_SAMPLE_SECONDS * sr].astype(np.float32)
+    fade = min(len(y), int(0.01 * sr))  # no click where it was cut
+    if fade:
+        y[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)[:, None] if y.ndim == 2 else np.linspace(1, 0, fade, dtype=np.float32)
+    return y * (0.89 / peak)
+
+
+def sample_pitch(y: np.ndarray) -> tuple[int, bool]:
+    """The note a sound rings at (MIDI), and whether it has a clear pitch at all (a tap on a glass does; a
+    clap does not). Unpitched sounds are treated as middle C, so C4 plays them as recorded."""
+    import librosa
+    m = audio_io.to_mono(y) if y.ndim == 2 else y
+    seg = m[: int(1.5 * audio_io.SR)]
+    if len(seg) < 2048:
+        seg = np.pad(seg, (0, 2048 - len(seg)))
+    f0, voiced, prob = librosa.pyin(seg, fmin=40, fmax=2100, sr=audio_io.SR, frame_length=2048, hop_length=256)
+    ok = voiced & (prob > 0.5)
+    if ok.sum() >= 3 and ok.mean() > 0.25:
+        return int(round(float(np.median(librosa.hz_to_midi(f0[ok]))))), True
+    # short rings (cups, bells): the strongest spectral peak of the start, if it stands well out
+    spec = np.abs(np.fft.rfft(seg[: 8192] * np.hanning(min(8192, len(seg)))))
+    freqs = np.fft.rfftfreq(min(8192, len(seg)), 1 / audio_io.SR)
+    band = (freqs > 60) & (freqs < 5000)
+    if band.any():
+        k = int(np.argmax(np.where(band, spec, 0)))
+        if spec[k] > 12 * np.median(spec[band]):
+            return int(round(float(librosa.hz_to_midi(freqs[k])))), True
+    return 60, False
+
+
+def add_sample(eid: str, filename: str, tmp: Path) -> dict:
+    load(eid)
+    if tmp.stat().st_size > 60 * 1024 * 1024:
+        raise UserError("Sounds up to 60 MB.")
+    try:
+        x = audio_io.decode(tmp, min_seconds=0.02)
+    except audio_io.AudioError as e:
+        raise UserError(f"{filename}: {e}") from e
+    y = _trim(x)
+    root, pitched = sample_pitch(y)
+    sid = uuid.uuid4().hex[:10]
+    audio_io.encode_audio(y, sdir(eid) / "samples" / f"{sid}.flac", "flac", bits=16)
+    with store.lock("editor-" + eid):
+        d = load(eid)
+        smp = d.setdefault("samples", [])
+        if len(smp) >= MAX_SAMPLES:
+            (sdir(eid) / "samples" / f"{sid}.flac").unlink(missing_ok=True)
+            raise UserError(f"Up to {MAX_SAMPLES} sounds per session.")
+        name = re.sub(r"\s+", " ", Path(filename).stem).strip()[:60] or "Sound"
+        smp.append({"id": sid, "n": max([s["n"] for s in smp], default=-1) + 1, "name": name,
+                    "duration": round(len(y) / audio_io.SR, 3), "root": root, "pitched": pitched})
+        _save(d)
+        return d
+
+
+def remove_sample(eid: str, sid: str) -> dict:
+    with store.lock("editor-" + eid):
+        d = load(eid)
+        d["samples"] = [s for s in d.get("samples", []) if s["id"] != sid]
+        _save(d)
+    if re.fullmatch(r"[0-9a-f]{10}", sid):
+        (sdir(eid) / "samples" / f"{sid}.flac").unlink(missing_ok=True)
+    return d
+
+
+def sample_file(eid: str, sid: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{10}", sid):
+        raise KeyError(sid)
+    f = sdir(eid) / "samples" / f"{sid}.flac"
+    if not f.exists():
+        raise KeyError(sid)
+    return f
 
 
 def file(eid: str, name: str) -> Path:

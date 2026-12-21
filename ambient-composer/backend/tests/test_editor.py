@@ -92,3 +92,46 @@ def test_open_from_beat_maker(data_dir):
     assert s["name"] == "Night Drive v2" and abs(s["bpm"] - bpm) < 0.5
     assert s["source"] == {"kind": "beat", "beat_id": b["id"], "version_id": vid}
     assert c.post("/api/editor/from-beat", json={"beat_id": b["id"], "version_id": "ffffffff"}).status_code == 404
+
+
+def test_your_own_sounds(data_dir, tmp_path):
+    """A recorded cup tap: the silence around it is cut, its ringing pitch found; a clap has no pitch."""
+    from fastapi.testclient import TestClient
+    from composer.api import app
+    c = TestClient(app)
+    x, _ = mtb.song("house", 8, seed=1)
+    f = tmp_path / "beat.flac"
+    audio_io.encode_audio(x, f, "flac")
+    eid = c.post("/api/editor", files={"file": ("b.flac", f.read_bytes())}).json()["id"]
+
+    t = np.arange(int(0.6 * SR)) / SR
+    tap = sum(a * np.exp(-t / tau) * np.sin(2 * np.pi * 1250 * r * t) for r, a, tau in [(1, 1, 0.12), (2.2, 0.4, 0.06), (3.9, 0.2, 0.03)])
+    rng = np.random.default_rng(0)
+    tap[:200] += rng.normal(0, 0.3, 200)  # the click of the spoon
+    pad = np.zeros(int(0.7 * SR))
+    y = np.concatenate([pad, 0.3 * tap, pad]) + rng.normal(0, 1e-4, len(pad) * 2 + len(tap))
+    g = tmp_path / "Cup tap.wav"
+    audio_io.encode_audio(np.stack([y, y], 1).astype(np.float32), g, "wav")
+    s = c.post(f"/api/editor/{eid}/samples", files={"file": ("Cup tap.wav", g.read_bytes())}).json()
+    smp = s["samples"][0]
+    assert smp["name"] == "Cup tap" and smp["n"] == 0 and smp["pitched"], smp
+    assert smp["root"] in (86, 87, 88), smp  # 1250 Hz is between D#6 and E6
+    assert 0.3 < smp["duration"] < 0.8, smp  # 1.4 s of silence cut away
+    out = audio_io.decode(editor.sample_file(eid, smp["id"]), min_seconds=0.02)
+    assert 0.85 < np.abs(out).max() < 0.95
+    assert c.get(f"/api/editor/{eid}/samples/{smp['id']}.flac").status_code == 200
+
+    clap = rng.normal(0, 0.4, int(0.15 * SR)) * np.exp(-np.arange(int(0.15 * SR)) / (0.03 * SR))
+    h = tmp_path / "clap.wav"
+    audio_io.encode_audio(np.stack([clap, clap], 1).astype(np.float32), h, "wav")
+    s = c.post(f"/api/editor/{eid}/samples", files={"file": ("clap.wav", h.read_bytes())}).json()
+    assert s["samples"][1]["n"] == 1 and not s["samples"][1]["pitched"] and s["samples"][1]["root"] == 60
+
+    s = c.patch(f"/api/editor/{eid}", json={"samples": [{"id": smp["id"], "name": "Mug", "root": 70}]}).json()
+    assert s["samples"][0]["name"] == "Mug" and s["samples"][0]["root"] == 70
+    s = c.delete(f"/api/editor/{eid}/samples/{smp['id']}").json()
+    assert [x["name"] for x in s["samples"]] == ["clap"]
+    assert c.get(f"/api/editor/{eid}/samples/{smp['id']}.flac").status_code == 404
+    silent = tmp_path / "silent.wav"
+    audio_io.encode_audio(np.zeros((SR, 2), np.float32), silent, "wav")
+    assert c.post(f"/api/editor/{eid}/samples", files={"file": ("silent.wav", silent.read_bytes())}).status_code == 400
