@@ -20,7 +20,9 @@ import time
 import uuid
 from pathlib import Path
 
-from . import audio_io, jobs, kaggle_live, store
+import numpy as np
+
+from . import audio_io, beat_quality, dsp, jobs, kaggle_live, store
 
 MAX_RUN_LIST = 8        # builds prepared for the next Kaggle session
 _cancel: set[str] = set()  # beat ids whose running job the user cancelled
@@ -163,7 +165,7 @@ def clamp_length(seconds) -> int:
 
 
 DEFAULT_SPEC = {"genres": ["Hip hop"], "moods": ["Chill"], "bpm": None, "key": "", "duration": 180,
-                "instruments": "", "description": "", "variations": 2}
+                "instruments": "", "description": "", "variations": 2, "takes": 2}
 
 
 def create(name: str) -> dict:
@@ -210,6 +212,8 @@ def set_spec(bid: str, spec: dict) -> dict:
             s["description"] = str(spec["description"] or "")[:300]
         if "variations" in spec:
             s["variations"] = int(min(4, max(1, int(spec["variations"]))))
+        if "takes" in spec:  # takes made per version; the best-scoring one is kept
+            s["takes"] = int(min(3, max(1, int(spec["takes"]))))
         for k in ("use_reference_audio", "use_model_caption"):
             if k in spec:
                 s[k] = bool(spec[k])
@@ -218,29 +222,113 @@ def set_spec(bid: str, spec: dict) -> dict:
     return update(bid, upd)
 
 
+# The sound of each genre, in the words the model learned from (instrument + production tags). Suno and
+# ACE-Step both respond best to short, specific tags: the instruments and their timbre, then the
+# production ("punchy", "warm", "polished"), not long sentences or negations.
+PALETTES = {
+    "hip hop": ("boom bap drums, deep bass, soulful sampled keys", "punchy drums, warm analog mix"),
+    "trap": ("hard-hitting 808 bass, crisp rolling hi-hats, snappy snares", "dark atmospheric pads, polished modern mix"),
+    "lo-fi": ("dusty drums, warm Rhodes keys, vinyl crackle", "tape saturation, mellow warm mix"),
+    "r&b": ("smooth electric piano, deep sub bass, crisp finger snaps", "lush silky chords, polished modern mix"),
+    "pop": ("bright synths, punchy drums, catchy hook melody", "radio-ready polished mix, wide stereo"),
+    "drill": ("sliding 808 bass, syncopated hi-hats, dark piano", "gritty cinematic strings, hard punchy mix"),
+    "afrobeats": ("bouncy log drums, shakers and congas, plucked guitar", "sunny percussion, warm groovy mix"),
+    "reggaeton": ("dembow rhythm, deep bass, Latin percussion", "punchy club mix"),
+    "house": ("four-on-the-floor kick, rolling bassline, offbeat open hi-hats", "warm club mix, wide stereo"),
+    "techno": ("driving kick, hypnotic synth sequence, industrial percussion", "dark warehouse atmosphere, tight punchy mix"),
+    "drum and bass": ("fast breakbeat drums, deep reese bass, atmospheric pads", "energetic crisp mix"),
+    "synthwave": ("retro analog synths, gated reverb drums, pulsing bass arpeggio", "80s neon atmosphere, lush wide mix"),
+    "funk": ("slap bass, tight funky drums, wah guitar", "live band groove, warm analog mix"),
+    "soul": ("warm organ, live drums, soulful horns", "vintage analog warmth"),
+    "jazz": ("upright bass, brushed drums, jazz piano", "intimate live room sound"),
+    "rock": ("electric guitars, live drums, driving bass", "energetic band sound, punchy mix"),
+    "cinematic": ("orchestral strings, epic percussion, brass", "wide cinematic soundstage, polished film score mix"),
+    "ambient": ("evolving synth pads, soft textures, gentle piano", "spacious reverb, airy wide mix"),
+}
+DEFAULT_PALETTE = ("punchy drums, deep bass, catchy lead melody", "polished modern mix")
+
+
+def _palette(genre: str) -> tuple[str, str]:
+    return PALETTES.get(genre.strip().lower(), DEFAULT_PALETTE)
+
+
 def build_caption(spec: dict, feedback: list[dict], ref_caption: str = "") -> str:
-    """Natural-language description for the model (max 512 characters)."""
-    genres = ", ".join(spec.get("genres") or []) or "modern"
-    moods = ", ".join(m.lower() for m in (spec.get("moods") or []))
-    parts = [f"Instrumental {genres.lower()} beat" + (f", {moods}" if moods else "")]
+    """Tag-style description for the model (max 512 characters).
+
+    Style, mood, instruments, timbre and production go here; tempo and key are sent as their own settings
+    and the song's sections go in the lyrics (see ``song_form``), as both Suno and ACE-Step advise."""
+    genres = [g for g in (spec.get("genres") or []) if g.strip()]
+    tags = ["instrumental"] + [g.lower() for g in genres] if genres else ["instrumental", "modern beat"]
+    sounds = [_palette(g) for g in (genres[:2] or ["modern"])]
+    tags += [s[0] for s in sounds]
+    tags += [m.lower() for m in (spec.get("moods") or [])][:3]
     if spec.get("instruments"):
-        parts.append(f"featuring {spec['instruments']}")
-    if spec.get("bpm"):
-        parts.append(f"{spec['bpm']} BPM")
+        tags.append(spec["instruments"].strip().rstrip("."))
+    tags.append(sounds[0][1])
+    parts = [", ".join(t.strip() for t in tags if t.strip())]
     if spec.get("description"):
         parts.append(spec["description"])
     notes = [f["text"] for f in feedback[-4:] if f.get("text")]
     if notes:
         parts.append("Adjustments: " + "; ".join(notes))
-    tail = "No vocals, studio quality, clean mix"
     if ref_caption and spec.get("use_model_caption"):
-        room = 512 - len(". ".join(parts + [tail])) - len(". In the style of: ") - 2
+        room = 512 - len(". ".join(parts)) - len(". In the style of: ") - 2
         if room > 40:
             rc = ref_caption[:room]
             parts.append("In the style of: " + (rc[: rc.rfind(" ")] if len(ref_caption) > room else rc))
-    parts.append(tail)
     cap = ". ".join(p.strip().rstrip(".") for p in parts if p.strip()) + "."
     return cap[:512]
+
+
+# Song forms: the order of sections the model is asked to play (sent in the lyrics field as tags, which
+# is how both Suno and ACE-Step steer an instrumental through intro, hooks, breakdowns and an ending).
+FAMILIES = {
+    "beat": ["Hip hop", "Trap", "Lo-fi", "R&B", "Drill", "Afrobeats", "Reggaeton"],
+    "club": ["House", "Techno", "Drum and bass", "Synthwave"],
+    "band": ["Pop", "Funk", "Soul", "Rock"],
+    "score": ["Cinematic", "Ambient", "Jazz"],
+}
+FORMS = {  # (section, default direction); the middle pair repeats for longer songs
+    "beat": [("Intro", "atmospheric"), ("Main Groove", "full beat"), ("Hook", "lead melody"),
+             ("Main Groove", "full beat"), ("Hook", "lead melody"), ("Breakdown", "drums drop out"),
+             ("Hook", "full energy"), ("Outro", "fade out")],
+    "club": [("Intro", "drums and bass"), ("Build", "rising energy"), ("Drop", "full energy"),
+             ("Breakdown", "pads and melody"), ("Build", "rising energy"), ("Drop", "full energy"),
+             ("Outro", "drums and bass, fade out")],
+    "band": [("Intro", "soft"), ("Main Theme", "groove"), ("Hook", "lead melody"), ("Main Theme", "groove"),
+             ("Hook", "lead melody"), ("Bridge", "new chords"), ("Hook", "full energy"), ("Outro", "fade out")],
+    "score": [("Intro", "ambient"), ("Main Theme", "melody"), ("Development", "building"),
+              ("Climax", "powerful"), ("Main Theme", "melody"), ("Outro", "fade out")],
+}
+
+
+def _family(spec: dict) -> str:
+    for g in spec.get("genres") or []:
+        for fam, names in FAMILIES.items():
+            if g in names:
+                return fam
+    return "beat"
+
+
+def song_form(spec: dict, arrangement: dict | None = None) -> str:
+    """Section tags for the lyrics field, e.g. "[Intro - atmospheric]\n\n[Hook - lead melody]..."."""
+    fam = _family(spec)
+    form = list(FORMS[fam])
+    seconds = clamp_length(spec.get("duration"))
+    # roughly one section per 25-30 s: longer songs repeat the middle (main part + hook) once more
+    extra = min(2, max(0, int(round((seconds - 200) / 60))))
+    for _ in range(extra):
+        form[3:3] = form[1:3]
+    over = (arrangement or {}).get("tags") or {}
+    last = {name: i for i, (name, _) in enumerate(form)}
+    lines = []
+    for i, (name, how) in enumerate(form):
+        if i == last[name] and name + "+" in over:  # "Hook+": only the last time that section comes
+            how = over[name + "+"]
+        else:
+            how = over.get(name, how)
+        lines.append(f"[{name} - {how}]")
+    return "\n\n".join(lines)
 
 
 def apply_feedback(bid: str, text: str, chips: list[str], version_id: str | None) -> dict:
@@ -433,8 +521,8 @@ def run_list_remove(bid: str) -> dict:
 
 
 def _minutes(spec: dict) -> float:
-    """Rough GPU minutes for one build: ~2.5 min per 3 min of audio, plus a little per job."""
-    return 0.3 + spec.get("variations", 2) * clamp_length(spec.get("duration")) / 180 * 2.5
+    """Rough GPU minutes for one build: ~2.5 min per take of 3 min of audio, plus a little per job."""
+    return 0.3 + spec.get("variations", 2) * spec.get("takes", 2) * clamp_length(spec.get("duration")) / 180 * 2.5
 
 
 def run_list_view() -> dict:
@@ -598,7 +686,7 @@ def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_
             if stage in ("stopped",) or not kaggle_live.active():
                 raise jobs.JobError(_h("The Kaggle session has stopped. Press Generate to put this on the run list, "
                                        "then Run all."))
-            mark = (stage, st.get("current"), len(st.get("done") or []))
+            mark = (stage, st.get("current"), st.get("step"), len(st.get("done") or []))
             if mark != seen:
                 seen, t0 = mark, _now()
             el = _now() - t0
@@ -608,7 +696,7 @@ def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_
                 if res is not None:
                     return res
             elif st.get("current") == job_id:
-                progress(0.6, busy_msg)
+                progress(0.6, busy_msg + (f" ({st['step']})" if st.get("step") else ""))
             else:
                 ahead = None
                 if stage in ("ready", "generating", "listening to your reference"):
@@ -635,19 +723,28 @@ def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_
 # One arrangement direction per version, so a batch doesn't come back as the same song several times
 # (same prompt + same tempo/key makes the turbo model land on near-identical takes). Drawn at random
 # for every build, so a regenerate also explores new ground.
-ARRANGEMENTS = [
-    "Sparse intro that builds layer by layer into a full drop",
-    "Drum-led groove up front, melody enters later",
-    "Melodic lead carries the track, lighter drums",
-    "Bass-heavy and minimal, lots of space",
-    "Chord-driven with a catchy repeating hook",
-    "Half-time feel in the middle section, then back to full energy",
-    "Bright and bouncy arrangement with syncopated percussion",
-    "Dark, moody arrangement with a slow-burning build",
-    "Starts with the full beat, breakdown in the middle, big return",
-    "Call-and-response between two lead instruments",
-    "Warm, laid-back pocket with swung hi-hats",
-    "Punchy, tight arrangement with short stabs and fills",
+ARRANGEMENTS = [  # the direction shown to the user, plus how it changes the song's sections
+    {"hint": "Sparse intro that builds layer by layer into a full drop",
+     "tags": {"Intro": "sparse, building", "Build": "layer by layer", "Drop": "full energy"}},
+    {"hint": "Drum-led groove up front, melody enters later",
+     "tags": {"Intro": "drums only", "Main Groove": "drums and bass", "Main Theme": "drums and bass"}},
+    {"hint": "Melodic lead carries the track, lighter drums",
+     "tags": {"Hook": "lead melody, light drums", "Main Groove": "melodic, light drums"}},
+    {"hint": "Bass-heavy and minimal, lots of space",
+     "tags": {"Main Groove": "minimal, heavy bass", "Hook": "minimal, heavy bass"}},
+    {"hint": "Chord-driven with a catchy repeating hook", "tags": {"Hook": "catchy repeating hook"}},
+    {"hint": "Half-time feel in the middle section, then back to full energy",
+     "tags": {"Breakdown": "half-time", "Bridge": "half-time", "Development": "half-time"}},
+    {"hint": "Bright and bouncy arrangement with syncopated percussion",
+     "tags": {"Main Groove": "bouncy, syncopated percussion", "Main Theme": "bouncy"}},
+    {"hint": "Dark, moody arrangement with a slow-burning build",
+     "tags": {"Intro": "dark, slow build", "Build": "slow-burning"}},
+    {"hint": "Starts with the full beat, breakdown in the middle, big return",
+     "tags": {"Intro": "full beat", "Breakdown": "stripped back", "Hook+": "big return"}},
+    {"hint": "Call-and-response between two lead instruments", "tags": {"Hook": "call and response"}},
+    {"hint": "Warm, laid-back pocket with swung hi-hats", "tags": {"Main Groove": "laid-back, swung hi-hats"}},
+    {"hint": "Punchy, tight arrangement with short stabs and fills",
+     "tags": {"Main Groove": "tight, punchy stabs", "Hook": "punchy, drum fills"}},
 ]
 LM_TEMPS = [0.9, 1.05, 0.95, 1.1]  # the song-planning model's creativity, a little different per version
 
@@ -656,7 +753,7 @@ def _variation_plan(n: int, use_ref: bool, rng: random.Random | None = None) -> 
     rng = rng or random.Random()
     picks = rng.sample(ARRANGEMENTS, min(n, len(ARRANGEMENTS)))
     # with a reference: it guides every other version (1st, 3rd...), the rest follow the words only
-    return [{"hint": picks[i % len(picks)], "lm_temperature": LM_TEMPS[i % len(LM_TEMPS)],
+    return [{"hint": picks[i % len(picks)]["hint"], "tags": picks[i % len(picks)]["tags"], "lm_temperature": LM_TEMPS[i % len(LM_TEMPS)],
              "use_ref": use_ref and (n == 1 or i % 2 == 0)} for i in range(n)]
 
 
@@ -667,10 +764,13 @@ def _prepare_job(bid: str) -> tuple[dict, Path | None]:
     job_id = uuid.uuid4().hex[:8]
     caption = build_caption(spec, d["feedback"], model_caption(d))
     job = {"job_id": job_id, "bid": bid, "caption": caption, "bpm": spec.get("bpm"), "key": spec.get("key") or "",
-           "duration": clamp_length(spec.get("duration")), "variations": spec.get("variations", 2), "created": time.time()}
+           "duration": clamp_length(spec.get("duration")), "variations": spec.get("variations", 2),
+           "takes": spec.get("takes", 2), "created": time.time()}
     ref = _path(bid) / "reference.mp3"
     use_ref = bool(spec.get("use_reference_audio") and ref.exists())
     job["plan"] = _variation_plan(int(job["variations"]), use_ref)
+    for it in job["plan"]:
+        it["lyrics"] = song_form(spec, it)
     _set_job_state(bid, job_id, caption=caption)
     return job, (ref if use_ref else None)
 
@@ -704,6 +804,44 @@ def _set_job_state(bid: str, job_id: str, **kw) -> None:
     update(bid, upd)
 
 
+POLISH_LUFS = -12.0     # finished beats are loud; streaming services turn louder songs down anyway
+POLISH_CEILING = -1.0   # dBTP
+MAX_LIMIT_DB = 5.0      # never squash peaks more than this to get loud (keeps the drums punchy)
+
+
+def polish(x: np.ndarray) -> tuple[np.ndarray, dict]:
+    """Light mastering for a generated beat: what a mix engineer does first to any bounce.
+
+    * rumble and DC below 28 Hz off
+    * bass in mono below 120 Hz (a tight centred low end; the model often smears it across the stereo field)
+    * if the top octave is much louder than normal for a mix (the model's metallic fizz), a gentle shelf down
+    * level up to about -12 LUFS with a true-peak limiter at -1 dBTP, never limiting more than 5 dB
+    """
+    y = dsp.highpass(np.asarray(x, np.float32), 28, 2)
+    mid = (y[:, 0] + y[:, 1]) / 2
+    side = dsp.highpass(((y[:, 0] - y[:, 1]) / 2)[:, None], 120, 2)[:, 0]
+    y = np.stack([mid + side, mid - side], axis=1).astype(np.float32)
+    info = {}
+    m = y.mean(axis=1)
+    spec = np.abs(np.fft.rfft(m[: min(len(m), audio_io.SR * 60)])) ** 2
+    f = np.fft.rfftfreq(min(len(m), audio_io.SR * 60), 1 / audio_io.SR)
+    top = spec[(f >= 7000) & (f < 12000)].mean()
+    mids = spec[(f >= 300) & (f < 3000)].mean() + 1e-12
+    top_db = float(10 * np.log10(top / mids + 1e-12))
+    cut = float(min(2.5, max(0.0, top_db + 11.0)))  # finished mixes sit ~13-20 dB below the mids up there
+    if cut > 0.5:
+        y = dsp.high_shelf_cut(y, 8000, -cut)
+    info["top_cut_db"] = round(cut, 1)
+    lufs = dsp.loudness(y)
+    gain_db = POLISH_LUFS - lufs if lufs > -60 else 0.0
+    peak_db = 20 * np.log10(np.percentile(np.abs(y).max(axis=1), 99.95) + 1e-9)
+    gain_db = float(min(gain_db, POLISH_CEILING + MAX_LIMIT_DB - peak_db, 12.0))
+    y = dsp.limiter(y * 10 ** (gain_db / 20), POLISH_CEILING, window_ms=5.0, release_ms=150.0, true_peak=True)
+    y = np.clip(y, -0.9999, 0.9999).astype(np.float32)
+    info.update(gain_db=round(gain_db, 1), lufs=round(dsp.loudness(y), 1))
+    return y, info
+
+
 def _import_versions(bid: str, job: dict, res: dict, dl: Path) -> list[str]:
     base = _path(bid)
     new = []
@@ -714,7 +852,9 @@ def _import_versions(bid: str, job: dict, res: dict, dl: Path) -> list[str]:
         vid = uuid.uuid4().hex[:8]
         vdir = base / "versions" / vid
         vdir.mkdir(parents=True, exist_ok=True)
-        x = audio_io.decode(src)
+        raw = audio_io.decode(src)
+        audio_io.encode_audio(raw, vdir / "raw.flac", "flac")  # straight from the model, kept just in case
+        x, master = polish(raw)
         audio_io.encode_audio(x, vdir / "beat.flac", "flac")
         audio_io.encode_mp3(x, vdir / "preview.mp3", "192k")
         store.save_json(vdir / "peaks.json", audio_io.peaks(x, 1200))
@@ -731,7 +871,10 @@ def _import_versions(bid: str, job: dict, res: dict, dl: Path) -> list[str]:
                     "arrangement": item.get("hint"),
                     "seed": b.get("seed"), "bpm": bpm or job.get("bpm"), "key": b.get("keyscale") or job.get("key"),
                     "duration": round(len(x) / audio_io.SR, 2), "liked": False, "feedback": None,
-                    "engine": f"ACE-Step 1.5 turbo on {_host()}", "used_reference": bool(job.get("used_reference")) and item.get("use_ref", True)})
+                    "engine": f"ACE-Step 1.5 {b.get('model') or res.get('model') or 'turbo'} on {_host()}",
+                    "takes": b.get("takes"), "master": master,
+                    "score": b.get("score") if b.get("score") is not None else
+                    beat_quality.score(raw, audio_io.SR, bpm or job.get("bpm"))["score"], "used_reference": bool(job.get("used_reference")) and item.get("use_ref", True)})
 
     def upd(d):
         n0 = len(d["versions"])

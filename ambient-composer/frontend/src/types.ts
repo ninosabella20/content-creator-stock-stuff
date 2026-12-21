@@ -302,6 +302,7 @@ export interface BeatSpec {
   instruments: string;
   description: string;
   variations: number;
+  takes?: number;
   use_reference_audio?: boolean;
   use_model_caption?: boolean;
 }
@@ -320,6 +321,9 @@ export interface BeatVersion {
   engine: string;
   used_reference?: boolean;
   arrangement?: string | null;
+  score?: number | null;
+  takes?: number[] | null;
+  master?: { gain_db: number; lufs: number; top_cut_db: number } | null;
 }
 
 export interface Beat {

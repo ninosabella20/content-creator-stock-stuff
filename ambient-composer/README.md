@@ -30,7 +30,8 @@ click **Run All** there (not *Save Version*) and keep the tab open. Once Kaggle 
 builds run back to back and each beat's page fills with its versions. While the session is up,
 Generate and Regenerate go straight to it, so you can tweak and rerun. *Get in line now* starts a
 session early, so you can keep preparing builds while you wait for the GPU. On a T4 the model sets up
-in ~3 min per session, then each 3-minute version takes ~2½ min (4 versions ≈ 10 min; versions are
+in ~3–5 min per session (a little longer the first time, for the XL model), then each take of a 3-minute version takes
+~2½–4 min (Best of 2 doubles that; versions are
 3–7 minutes long, and a 7-minute one takes roughly twice a 3-minute one's time, made one at a time). The one-time
 Kaggle Secret `KAGGLE_API_TOKEN` (Add-ons → Secrets) lets that tab talk to the app. Sessions use the
 ~30 free GPU hours per week and stop by themselves 30 minutes after their last build finished (the
@@ -44,6 +45,33 @@ notebook), set Runtime → Change runtime type → T4 GPU, and add the secret `K
 Notebook access on). Then *Start in Colab* opens Colab; open "Music Studio Live (Colab)" and press
 Runtime → Run all. Colab's free GPU time isn't published and it may say none is free on a busy day.
 Artist and song names mean nothing to the model – describe the sound instead.
+
+**How it aims for a finished sound (the ideas behind Suno-style results).** Suno itself is closed and
+has no free API or free release rights, so its known practices are built in on top of the open model:
+
+* **Tag-style prompts.** What the model is told is a short list of tags, as both Suno's and ACE-Step's
+  guides recommend: genre, that genre's instruments and their character (e.g. trap → *hard-hitting 808
+  bass, crisp rolling hi-hats, snappy snares*), mood, your instruments and words, then the production
+  (*polished modern mix*, *warm analog mix*...). Tempo and key go as their own settings, and the old
+  "No vocals" text is gone, since mentioning vocals at all nudges the model towards them.
+* **Song sections.** Each version gets a song form in the lyrics field, which is how Suno and
+  ACE-Step steer an instrumental: e.g. `[Intro - atmospheric] [Main Groove - full beat] [Hook - lead
+  melody] ... [Breakdown - drums drop out] [Hook - full energy] [Outro - fade out]`. There are forms for
+  beats, club music (build/drop), band styles and film/ambient/jazz, longer songs repeat the middle, and
+  each version's arrangement direction changes the matching sections.
+* **Larger model.** On Kaggle's 16 GB T4 the notebook uses ACE-Step's **XL turbo** model (4 billion
+  parameters, "higher audio quality"), with its decoder and the planning model waiting in normal memory
+  between uses. If XL doesn't load, runs out of GPU memory or returns broken audio, the session switches
+  to the standard model by itself. Colab's free machine has too little memory for XL and uses the
+  standard model. Each version shows which model made it.
+* **Best of several takes.** *Takes per version* (1, Best of 2 (default), Best of 3) makes that many takes
+  of each version and keeps the one that scores best on clean audio: no dropouts, no clipping or
+  squashing, a balanced tone, no steady hiss, a clear groove near the asked tempo, some movement over the
+  song, healthy stereo. The score (0–100) is shown on each version. More takes take longer.
+* **Mastering.** Every version is lightly mastered on your Mac: rumble below 28 Hz removed, bass in
+  mono below 120 Hz, a gentle top-end ease only when the take is unusually fizzy, then about −12 LUFS
+  with a true-peak limiter at −1 dBTP (never more than 5 dB of limiting, so drums stay punchy). The
+  model's untouched output is kept next to it as `raw.flac`.
 
 **Reference tracks.** Drop a song or video at the top of a beat. On your Mac the app takes its
 busiest 30 s (vocals removed first when the Vocal Remover's Fast model is downloaded) and measures

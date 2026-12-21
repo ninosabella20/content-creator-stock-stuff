@@ -154,6 +154,15 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
               ))}
             </div>
           </div>
+          <div className="field">
+            <div className="setting-label">Takes per version <span className="setting-hint">keeps the best-scoring one</span></div>
+            <div className="seg">
+              {[1, 2, 3].map((n) => (
+                <button key={n} className={(s.takes ?? 2) === n ? "on" : ""} onClick={() => patch({ takes: n })}>
+                  {n === 1 ? "1" : `Best of ${n}`}</button>
+              ))}
+            </div>
+          </div>
         </div>
         <div className="field">
           <div className="setting-label">Instruments <span className="setting-hint">optional, e.g. “808 bass, Rhodes piano, crisp hi-hats”</span></div>
@@ -170,8 +179,9 @@ export function BeatView({ bid, go }: { bid: string; go: (hash: string) => void 
         </details>
         <div className="settings-foot">
           <span className="muted small">
-            Runs ACE-Step 1.5 (open-source, MIT) on a free {host} GPU. Once the {host} tab is ready, each 3-minute version
-            takes about 2½ minutes (4 versions ≈ 10 min); shorter beats are quicker.
+            Runs ACE-Step 1.5 (open-source, MIT) on a free {host} GPU, the larger XL model where the GPU can hold it. Once the
+            {host} tab is ready, each take of a 3-minute version takes about 2½–4 minutes, so “Best of 2” doubles the wait for
+            a better pick.
             {!beat.live_active && ` With no ${host} session running, builds wait on the run list (home page) and run together.`}
           </span>
           {beat.live_active ? (
@@ -412,6 +422,7 @@ function VersionCard({ beat, v, setBeat, go }: { beat: Beat; v: BeatVersion; set
           <div className="track-name">Version {v.number}</div>
           <div className="muted small">
             {fmtTime(v.duration)}{v.bpm ? ` · ${v.bpm} BPM` : ""}{v.key ? ` · ${v.key}` : ""} · {new Date(v.created * 1000).toLocaleString()}
+            {v.score != null ? ` · quality ${Math.round(v.score)}/100${v.takes && v.takes.length > 1 ? ` (best of ${v.takes.length})` : ""}` : ""}
             {v.used_reference ? " · guided by your reference" : ""}{v.arrangement ? ` · ${v.arrangement.toLowerCase()}` : ""}
             {v.feedback ? ` · you said: “${v.feedback}”` : ""}
           </div>

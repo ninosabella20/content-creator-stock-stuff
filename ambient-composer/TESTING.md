@@ -297,6 +297,25 @@ phone width (no console errors). **Not verified on Kaggle yet:** the notebook's 
 after the last build) and its file tidying, and 4–7 minute versions (ACE-Step 1.5 supports up to
 10 min; T4 memory for a 7-minute song is untested, and versions that long are made one at a time).
 
+## Beat Maker sound quality (tag prompts, song sections, XL model, best take, mastering)
+
+Automated: `tests/test_beat_quality.py`. On trap, house and boom-bap test songs the take score ranks the
+clean beat above copies with dropouts, hiss, hard clipping, a 1.2 kHz low-pass, heavy reverb smear and
+flipped phase (each at least 3 points lower; measured margins 5–25). Silent and NaN takes are marked
+broken and never win. Mastering lands within 1 LU of −12 LUFS with true peak at or under −1 dBTP, the
+sides below 80 Hz near zero, no top-end cut on a normal take and one on a hissy take. The generated
+notebook compiles and carries the scorer. `tests/test_beats.py`: the caption's tag order, no "BPM" or
+"No vocals" text, song forms per genre family and length, arrangement section changes ("Hook+" only on
+the last hook), the takes setting (1–3, default 2) reaching the job with each version's sections.
+Simulated Kaggle runs (`test_beats.py`, `test_live.py`) import versions through the mastering, keep
+`raw.flac` and score versions locally when the notebook sent no score.
+
+**Not verified:** (1) **by ear**: I can't listen here, so whether the new prompts, sections and
+mastering *sound* better is untested; the scorer's thresholds were set on synthetic beats, not real
+model output. (2) **On Kaggle**: the XL model on a T4 in half precision (fits on paper with offloading,
+per ACE-Step's GPU table it is "marginal" on 16 GB; the automatic fallback to the standard model is
+the safety net), the XL download time, the take times, and progress updates while a build runs.
+
 ## Beat Maker reference tracks
 
 * `tools/make_test_beats.py` makes trap (140 BPM, half-time clap, 16th hats with rolls, 808),

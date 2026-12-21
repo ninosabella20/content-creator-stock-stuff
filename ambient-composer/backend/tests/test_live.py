@@ -144,7 +144,7 @@ def test_reference_clip_is_heard_and_guides_generation(data_dir, monkeypatch, tm
     assert d["reference"]["model"]["keyscale"] == "A minor" and d["spec"]["use_model_caption"]
     cap = beats.build_caption(d["spec"], d["feedback"], beats.model_caption(d))
     assert "In the style of: An energetic deep house track with a warm bassline" in cap
-    style = cap.split("In the style of:")[1].split("No vocals")[0].lower()
+    style = cap.split("In the style of:")[1].lower()
     assert "vocal" not in style and "male" not in style and len(cap) <= 512
 
     beats.set_spec(b["id"], {"variations": 1})

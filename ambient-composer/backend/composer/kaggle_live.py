@@ -46,6 +46,7 @@ RESULTS = f"{USER}/__RESULTS__"
 IDLE_EXIT = __IDLE__ * 60
 ACE = "/tmp/ace"
 OUT = "/tmp/ms_results"
+SCORE_SRC = __SCORE__  # picks the best take (Music Studio's beat_quality.py)
 # Kaggle sets KAGGLE_KERNEL_RUN_TYPE, Colab sets COLAB_RELEASE_TAG (Colab also has a /kaggle folder)
 ON_KAGGLE = bool(os.environ.get("KAGGLE_KERNEL_RUN_TYPE"))
 ON_COLAB = not ON_KAGGLE and (bool(os.environ.get("COLAB_RELEASE_TAG")) or os.path.isdir("/content"))
@@ -143,6 +144,16 @@ try:
     sh("pip install -q uv")
     sh("uv sync", cwd=ACE, env=env)
     sh("uv run acestep-download", cwd=ACE, env=env)
+    # the larger, better-sounding XL model when the GPU (16 GB) and memory can hold it; the server falls back
+    # to the standard model by itself if it doesn't load or misbehaves
+    gpu_mb = subprocess.run("nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits", shell=True,
+                            capture_output=True, text=True).stdout.split()
+    ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    if gpu_mb and float(gpu_mb[0]) >= 14000 and ram_gb >= 24:
+        STATUS["stage"] = "installing the music model"
+        if sh("uv run acestep-download --model acestep-v15-xl-turbo", cwd=ACE, env=env, check=False) != 0:
+            log("could not download the XL model; using the standard one")
+    open(os.path.join(ACE, "ms_score.py"), "w").write(SCORE_SRC)
     log("model installed")
 except Exception as e:
     STATUS.update(stage="failed", error=f"install: {e}")
@@ -152,16 +163,49 @@ except Exception as e:
 SERVER = r"""
 import json, os, sys, time, shutil, traceback
 import torch
+import soundfile as sf
 from acestep.handler import AceStepHandler
 from acestep.llm_inference import LLMHandler
 from acestep.inference import GenerationParams, GenerationConfig, generate_music, understand_music
+import ms_score
 root = os.getcwd()
+XL, STD = "acestep-v15-xl-turbo", "acestep-v15-turbo"
 dit = AceStepHandler()
-print("DIT", dit.initialize_service(project_root=root, config_path="acestep-v15-turbo", device="cuda")[1], flush=True)
 llm = LLMHandler()
+MODEL = {"name": None}
+
+
+def load_dit(name, offload):
+    torch.cuda.empty_cache()
+    try:
+        msg, ok = dit.initialize_service(project_root=root, config_path=name, device="cuda", offload_to_cpu=offload)
+    except Exception as e:
+        msg, ok = "%s: %s" % (type(e).__name__, e), False
+    print("DIT", name, ok, str(msg)[:300], flush=True)
+    if ok:
+        MODEL["name"] = "XL turbo" if name == XL else "turbo"
+    return ok
+
+
+gpu_gb = torch.cuda.get_device_properties(0).total_memory / 2**30
+ram_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+# XL on a 16 GB card: the decoder and text encoder wait in normal memory between uses, as ACE-Step advises
+if not (gpu_gb >= 14 and ram_gb >= 24 and os.path.isdir(os.path.join(root, "checkpoints", XL)) and load_dit(XL, True)):
+    if not load_dit(STD, False):
+        raise SystemExit("the music model did not load")
 print("LM", llm.initialize(checkpoint_dir=os.path.join(root, "checkpoints"), lm_model_path="acestep-5Hz-lm-1.7B",
-                           backend="pt", device="cuda")[1], flush=True)
-print("READY", flush=True)
+                           backend="pt", device="cuda", offload_to_cpu=MODEL["name"] == "XL turbo")[1], flush=True)
+print("READY", MODEL["name"], flush=True)
+
+
+def fall_back(why):
+    # XL misbehaved (out of memory, or silent/broken audio): the standard model for the rest of the session
+    print("falling back to the standard model:", why, flush=True)
+    if not load_dit(STD, False):
+        raise RuntimeError("the standard model did not load either")
+    llm.offload_to_cpu = False
+
+
 def understand(path):
     # the model's own description of a reference clip (caption, tempo, key, metre)
     codes = dit.convert_src_audio_to_codes(path)
@@ -172,6 +216,41 @@ def understand(path):
         return {"ok": False, "error": r.error or r.status_message}
     return {"ok": True, "understanding": {"caption": r.caption, "bpm": r.bpm, "keyscale": r.keyscale,
                                            "timesignature": r.timesignature, "language": r.language}}
+
+
+def one_take(p):
+    res = generate_music(dit, llm, p, GenerationConfig(batch_size=1, audio_format="flac", use_random_seed=True),
+                         save_dir="/tmp/ace_out")
+    got = getattr(res, "audios", []) or []
+    if not got:
+        raise RuntimeError(str(getattr(res, "error", None) or "no audio"))
+    a = got[0]
+    y, sr = sf.read(a["path"], always_2d=True)
+    sc = ms_score.score(y, sr, p.bpm)
+    return a, sc
+
+
+def best_of(p, takes, label):
+    # several takes of the same version, scored; the best one is kept (Suno-style "pick the best take")
+    found = []
+    for t in range(takes):
+        print("PROGRESS %s, take %d of %d" % (label, t + 1, takes), flush=True)
+        try:
+            a, sc = one_take(p)
+        except Exception as e:
+            if "out of memory" in str(e).lower() and MODEL["name"] == "XL turbo":
+                fall_back("out of memory")
+                a, sc = one_take(p)
+            else:
+                raise
+        print("take score", sc["score"], sc.get("reason") or "", json.dumps(sc["parts"]), flush=True)
+        found.append((a, sc))
+        torch.cuda.empty_cache()
+    if all(sc["broken"] for _, sc in found) and MODEL["name"] == "XL turbo":
+        fall_back("broken audio")
+        return best_of(p, takes, label)
+    k = ms_score.best([sc for _, sc in found])
+    return found[k][0], found[k][1], [sc["score"] for _, sc in found]
 
 
 for line in sys.stdin:
@@ -191,55 +270,32 @@ for line in sys.stdin:
                                   shift=3.0, seed=-1, thinking=True,
                                   reference_audio=job.get("ref_path") or None)
         want = int(job["variations"])
-        plan = job.get("plan") or []
-        if plan:
-            # one version at a time, each with its own arrangement direction, creativity and seed,
-            # so the batch doesn't come back as the same song several times
-            beats, err = [], None
-            for i, it in enumerate(plan[:want]):
-                cap = (job["caption"].rstrip(".") + ". " + it["hint"] + ".")[:512]
-                p1 = GenerationParams(**{**params.__dict__, "caption": cap,
-                                         "lm_temperature": float(it.get("lm_temperature", 0.85)),
-                                         "reference_audio": (job.get("ref_path") or None) if it.get("use_ref") else None})
-                res = generate_music(dit, llm, p1, GenerationConfig(batch_size=1, audio_format="flac",
-                                     use_random_seed=True), save_dir="/tmp/ace_out")
-                got = getattr(res, "audios", []) or []
-                if not got:
-                    err = str(getattr(res, "error", None) or "no audio")
-                    continue
-                a = got[0]
-                name = "%s__beat_%d.flac" % (job["job_id"], i + 1)
-                shutil.copy(a["path"], os.path.join("/tmp/ms_results", name))
-                pp = a.get("params") or {}
-                beats.append({"file": name, "seed": pp.get("seed"), "bpm": pp.get("bpm"), "keyscale": pp.get("keyscale")})
-                torch.cuda.empty_cache()
-            out = {"ok": bool(beats), "error": None if beats else err, "beats": beats}
-            print("RESULT " + json.dumps(out, default=str), flush=True)
-            continue
-        per = max(1, int(360 // max(1.0, float(job["duration"]))))  # <= 6 min of audio per GPU batch
+        takes = int(min(3, max(1, int(job.get("takes") or 1))))
+        plan = job.get("plan") or [{"hint": "", "lm_temperature": 0.85, "use_ref": True}] * want
+        # one version at a time, each with its own arrangement direction, song sections, creativity and seed,
+        # so the batch doesn't come back as the same song several times
         beats, err = [], None
-        while len(beats) < want:
-            b = min(per, want - len(beats))
+        for i, it in enumerate(plan[:want]):
+            cap = (job["caption"].rstrip(".") + ". " + it["hint"] + ".")[:512] if it.get("hint") else job["caption"]
+            p1 = GenerationParams(**{**params.__dict__, "caption": cap,
+                                     "lyrics": it.get("lyrics") or "[Instrumental]",
+                                     "lm_temperature": float(it.get("lm_temperature", 0.85)),
+                                     "reference_audio": (job.get("ref_path") or None) if it.get("use_ref") else None})
             try:
-                res = generate_music(dit, llm, params, GenerationConfig(batch_size=b, audio_format="flac",
-                                     use_random_seed=True), save_dir="/tmp/ace_out")
+                a, sc, scores = best_of(p1, takes, "version %d of %d" % (i + 1, want))
             except Exception as e:
-                if "out of memory" in str(e).lower() and b > 1:
-                    print("GPU memory full with %d at once; one at a time now" % b, flush=True)
-                    per = 1
-                    torch.cuda.empty_cache()
-                    continue
-                raise
-            got = getattr(res, "audios", []) or []
-            if not got:
-                err = str(getattr(res, "error", None) or "no audio")
-                break
-            for a in got:
-                name = "%s__beat_%d.flac" % (job["job_id"], len(beats) + 1)
-                shutil.copy(a["path"], os.path.join("/tmp/ms_results", name))
-                p = a.get("params") or {}
-                beats.append({"file": name, "seed": p.get("seed"), "bpm": p.get("bpm"), "keyscale": p.get("keyscale")})
-        out = {"ok": bool(beats), "error": None if beats else err, "beats": beats}
+                err = "%s: %s" % (type(e).__name__, e)
+                traceback.print_exc()
+                continue
+            if sc["broken"]:
+                err = "the model returned broken audio (%s)" % sc.get("reason")
+                continue
+            name = "%s__beat_%d.flac" % (job["job_id"], i + 1)
+            shutil.copy(a["path"], os.path.join("/tmp/ms_results", name))
+            pp = a.get("params") or {}
+            beats.append({"file": name, "seed": pp.get("seed"), "bpm": pp.get("bpm"), "keyscale": pp.get("keyscale"),
+                          "model": MODEL["name"], "score": sc["score"], "takes": scores})
+        out = {"ok": bool(beats), "error": None if beats else err, "beats": beats, "model": MODEL["name"]}
     except Exception as e:
         out = {"ok": False, "error": "%s: %s" % (type(e).__name__, e), "beats": []}
         traceback.print_exc()
@@ -253,6 +309,7 @@ proc = subprocess.Popen("uv run python ms_server.py", shell=True, cwd=ACE, env=e
 for line in proc.stdout:
     log("server:", line.strip())
     if line.startswith("READY"):
+        STATUS["model"] = line[5:].strip() or None
         break
 else:
     STATUS.update(stage="failed", error="the model did not load (see live_log.txt)")
@@ -298,6 +355,9 @@ while True:
             if line.startswith("RESULT "):
                 res = json.loads(line[7:])
                 break
+            if line.startswith("PROGRESS "):  # "version 1 of 2, take 2 of 3": shown in the app
+                STATUS["step"] = line[9:].strip()
+                publish("step " + j["job_id"])
             log("server:", line.strip())
         res = res or {"ok": False, "error": "the music model stopped (see live_log.txt)", "beats": []}
         res["job_id"], res["seconds"] = j["job_id"], round(time.time() - t, 1)
@@ -307,7 +367,7 @@ while True:
             if "__" in f and f.split("__")[0] not in listed | {j["job_id"]}:
                 os.remove(os.path.join(OUT, f))
         STATUS["done"].append(j["job_id"])
-        STATUS.update(stage="ready", current=None, queue=[x["job_id"] for x in todo[1:]], idle_since=time.time())
+        STATUS.update(stage="ready", current=None, step=None, queue=[x["job_id"] for x in todo[1:]], idle_since=time.time())
         publish("job " + j["job_id"])
         log("done", j["job_id"], "in", res["seconds"], "s")
         continue
@@ -329,7 +389,8 @@ print("Session finished. You can close this tab.")
 
 
 def worker_source(user: str) -> str:
-    return (WORKER.replace("__USER__", user).replace("__JOBS__", JOBS_SLUG)
+    score_src = (Path(__file__).parent / "beat_quality.py").read_text()
+    return (WORKER.replace("__SCORE__", repr(score_src)).replace("__USER__", user).replace("__JOBS__", JOBS_SLUG)
             .replace("__RESULTS__", RESULTS_SLUG).replace("__IDLE__", str(IDLE_EXIT_MIN)))
 
 

@@ -12,7 +12,10 @@ def test_caption_and_feedback(data_dir):
     d = beats.apply_feedback(b["id"], "less reverb", ["Slower", "More bass"], None)
     assert d["spec"]["bpm"] == 74
     cap = beats.build_caption(d["spec"], d["feedback"])
-    assert "Instrumental lo-fi, hip hop beat" in cap and "74 BPM" in cap
+    # tag style: genres, their instruments and production, the mood and the user's own words; the tempo goes
+    # to the model as its own setting, not as text
+    assert cap.startswith("instrumental, lo-fi, hip hop, dusty drums") and "chill" in cap and "Rhodes" in cap
+    assert "BPM" not in cap and "No vocals" not in cap
     assert "deeper bass" in cap and "less reverb" in cap and len(cap) <= 512
 
 
@@ -141,6 +144,32 @@ def test_slow_queue_is_fine_while_builds_keep_finishing(live, monkeypatch):
     live.notebook.setup = 10**6  # now the tab stops answering: give up after 40 min without progress
     with pytest.raises(jobs.JobError, match="No progress"):
         beats._live_generate_job(lambda p, m: None, b["id"])
+
+
+def test_song_form_gives_sections_that_fit_the_genre_and_length():
+    """The lyrics field carries the song's sections as tags (how Suno and ACE-Step steer an instrumental)."""
+    import re
+    trap = beats.song_form({"genres": ["Trap"], "duration": 180})
+    names = re.findall(r"\[([^\]-]+?) -", trap)
+    assert names[0] == "Intro" and names[-1] == "Outro" and "Hook" in names and "Breakdown" in names
+    club = beats.song_form({"genres": ["House"], "duration": 180})
+    assert "[Drop - full energy]" in club and "[Build" in club
+    long_ = beats.song_form({"genres": ["House"], "duration": 420})
+    assert long_.count("[Drop") > club.count("[Drop")
+    # an arrangement changes the matching sections, and "Hook+" only the last hook
+    arr = next(a for a in beats.ARRANGEMENTS if "Hook+" in a["tags"])
+    t = beats.song_form({"genres": ["Trap"], "duration": 180}, arr)
+    assert t.startswith("[Intro - full beat]") and t.count("big return") == 1
+    assert t.split("\n\n")[-2] == "[Hook - big return]"
+
+
+def test_takes_setting_and_job(data_dir):
+    b = beats.create("Takes")
+    assert beats.load(b["id"])["spec"]["takes"] == 2
+    beats.set_spec(b["id"], {"takes": 9, "genres": ["Drill"]})
+    assert beats.load(b["id"])["spec"]["takes"] == 3
+    job, _ = beats._prepare_job(b["id"])
+    assert job["takes"] == 3 and all(it["lyrics"].startswith("[Intro") for it in job["plan"])
 
 
 def test_versions_get_different_directions():
