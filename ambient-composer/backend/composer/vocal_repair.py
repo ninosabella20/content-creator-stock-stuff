@@ -34,16 +34,17 @@ STRENGTHS = {
     #   how sharp its edges (ms, plus half a pitch period), how alike the dip must sound (0-1) and
 #   how little its harmonics may change shape (dB);
     # dropout: dB under the voice around it; click: x the loudest crackle nearby;
-    # ess: hiss share (dB) and most cut (dB)
+    # ess: hiss share (dB) and most cut (dB); trem: how strong (rms dB) a 7.5-20 Hz flicker of a held
+    #   note's level must be to be evened out
     "light": dict(crack_st=3.0, crack_len=0.16, snap_st=1.2, short_s=0.0, crack_fill_s=0.15, fill_octave_only=1,
                   warble_w=0, warble_max=0.0, chop_db=9.0, edge_ms=5.0, chop_sim=0.7, chop_shape=2.2, drop_db=34,
-                  click_k=4.0, ess_db=-2.0, ess_max=3.0),
+                  click_k=4.0, ess_db=-2.0, ess_max=3.0, trem_db=3.0),
     "medium": dict(crack_st=2.2, crack_len=0.22, snap_st=1.0, short_s=0.09, crack_fill_s=0.15, fill_octave_only=1,
                    warble_w=0, warble_max=0.0, chop_db=7.0, edge_ms=6.0, chop_sim=0.6, chop_shape=2.5, drop_db=28,
-                   click_k=2.5, ess_db=-4.0, ess_max=5.0),
+                   click_k=2.5, ess_db=-4.0, ess_max=5.0, trem_db=2.2),
     "strong": dict(crack_st=1.6, crack_len=0.3, snap_st=0.9, short_s=0.1, crack_fill_s=0.15, fill_octave_only=1,
                    warble_w=5, warble_max=0.6, chop_db=5.0, edge_ms=7.0, chop_sim=0.55, chop_shape=3.0, drop_db=22,
-                   click_k=2.0, ess_db=-6.0, ess_max=8.0),
+                   click_k=2.0, ess_db=-6.0, ess_max=8.0, trem_db=1.6),
 }
 
 
@@ -226,20 +227,29 @@ def pitch_plan(f0: np.ndarray, p: dict, f0_shift: np.ndarray | None = None,
 
 
 def apply_pitch(x: np.ndarray, f0: np.ndarray, corr: np.ndarray) -> np.ndarray:
-    """PSOLA where the correction is non-zero, the untouched vocal everywhere else (15 ms blends)."""
+    """Small corrections (smoothing a warble, up to 1.5 semitones) with the smooth resampling shifter,
+    which leaves the voice's sound as it was and everything around exactly in place; big ones (a crack
+    put back on the line) with PSOLA, which keeps the vowel's formants over a big jump, blended into
+    the vocal over 15 ms."""
     on = np.abs(corr) > 0.02
     if not on.any():
         return x
     from scipy.ndimage import binary_dilation
-    on = binary_dilation(on, iterations=2)
-    m = _frames_to_samples(on.astype(float), len(x))
+    big = binary_dilation(np.abs(corr) > 1.5, iterations=2)
+    small = np.where(big, 0.0, corr)
+    y0 = pitch.retune(x, SR, f0, small, mend=False) if np.any(np.abs(small) > 0.02) else x
+    if not big.any():
+        return y0.astype(np.float32)
+    m = _frames_to_samples(big.astype(float), len(x))
     k = int(0.015 * SR)
-    m = np.clip(np.convolve(m, np.ones(k) / k, mode="same"), 0, 1)[:, None]
-    chans = x if x.ndim == 2 else x[:, None]
-    y = np.stack([pitch.psola(chans[:, c].astype(np.float64), SR, f0, corr, mend=False)
+    m = np.clip(np.convolve(m, np.ones(k) / k, mode="same"), 0, 1)
+    chans = y0 if y0.ndim == 2 else y0[:, None]
+    f1 = f0 * 2 ** (small / 12)
+    y = np.stack([pitch.psola(chans[:, c].astype(np.float64), SR, f1, np.where(big, corr, 0.0), mend=False)
                   for c in range(chans.shape[1])], axis=1)
+    m = m[:, None]
     out = m * y + (1 - m) * chans
-    return (out if x.ndim == 2 else out[:, 0]).astype(np.float32)
+    return (out if y0.ndim == 2 else out[:, 0]).astype(np.float32)
 
 
 # --------------------------------------------------------------- dropouts
@@ -433,6 +443,132 @@ def find_chops(m: np.ndarray, f0: np.ndarray, inst_db: np.ndarray | None, p: dic
         gone = deep
         out.append({"a": a, "b": b, "depth": depth, "left": left, "right": right, "fill": bool(gone)})
     return out
+
+
+def find_flutter(m: np.ndarray, f0: np.ndarray, inst: np.ndarray | None, p: dict) -> list[dict]:
+    """Stretches where a held note flickers: its level goes down and up 7.5-20 times a second, by
+    ``trem_db`` (rms dB) or more, for a quarter of a second or longer. That is a voice gated on and
+    off (a glitchy stream or export, an overdone gate, a cheap auto-tune breaking up), heard as a
+    choppy, stuttering note. Vibrato's own level wobble (5-7 Hz, 1-3 dB) and the syllables of
+    words (the pitch, the vowel or the consonants change; the voice stops between them) are left
+    alone, as is music that pumps the same way.
+
+    Returns the gain (dB, per 5-ms frame) that lifts each trough to the level around it."""
+    from scipy import signal
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d, median_filter
+    thr = p.get("trem_db", 0.0)
+    if thr <= 0:
+        return []
+    hop = int(0.005 * SR)
+    body_sos = signal.butter(4, 2500, "low", fs=SR, output="sos")
+    # level over whole pitch periods (>= 10 ms): a window that cuts a period in two ripples with the
+    # waveform itself, and on a low voice that ripple lands right in the flicker band
+    y = signal.sosfiltfilt(body_sos, m)
+    cs = np.concatenate([[0.0], np.cumsum(y.astype(np.float64) ** 2)])
+    n = len(m) // hop
+    if n < 100:
+        return []
+    c = np.arange(n) * hop + hop // 2
+    fr = np.clip(c // int(HOP * SR), 0, len(f0) - 1)
+    hz = np.where(np.isnan(f0[fr]), 200.0, f0[fr])
+    per = SR / hz
+    w = (np.maximum(1, np.ceil(0.01 * hz)) * per).astype(int)
+    lo = np.clip(c - w // 2, 0, len(m))
+    hi = np.clip(lo + w, 0, len(m))
+    lv = 10 * np.log10((cs[hi] - cs[lo]) / np.maximum(hi - lo, 1) + 1e-12)
+    loud = float(np.percentile(lv, 95))
+    v10 = ~np.isnan(f0)
+    vo = np.zeros(n, bool)
+    k = np.minimum(np.arange(n) // 2, len(f0) - 1)
+    vo[:] = v10[k] if len(f0) else False
+    # band 7.5-20 Hz of the level, only where the voice sings
+    base = np.where(vo, lv, uniform_filter1d(lv, 30, mode="nearest"))
+    sos = signal.butter(2, [7.5, 20], "bandpass", fs=200, output="sos")
+    bp = signal.sosfiltfilt(sos, base - uniform_filter1d(base, 30, mode="nearest"))
+    am = np.sqrt(np.maximum(uniform_filter1d(bp ** 2, 40, mode="nearest"), 0))
+    am_s = np.sqrt(np.maximum(uniform_filter1d(bp ** 2, 12, mode="nearest"), 0))
+    midi = np.full(len(f0), np.nan)
+    midi[v10] = pitch.hz_to_midi(f0[v10])
+    ibp = None
+    if inst is not None:
+        il = _env_db(inst, hop, 2 * hop)[:n]
+        ibp = signal.sosfiltfilt(sos, il - uniform_filter1d(il, 30, mode="nearest"))
+    out = []
+    for i, j in _runs((am > thr) & vo):
+        if j - i < 50 or i < 10 or j > n - 10:
+            continue
+        seg_m = midi[i // 2:j // 2]
+        if np.isnan(seg_m).mean() > 0.1:
+            continue  # the voice stops in between: syllables, not one note
+        sm = median_filter(seg_m[~np.isnan(seg_m)], 5, mode="nearest")
+        if np.ptp(sm) > 1.6:
+            continue  # the pitch moves: a run of notes
+        if np.median(lv[i:j]) < loud - 24:
+            continue
+        b = bp[i:j]
+        ac = np.correlate(b, b, "full")[len(b) - 1:]
+        ac = ac / (ac[0] + 1e-12)
+        lags = np.arange(len(ac))
+        win = (lags >= 10) & (lags <= 27)  # 7.5-20 Hz
+        if not win.any() or ac[win].max() < 0.3:
+            continue  # not a steady flicker
+        if ibp is not None and np.corrcoef(b, ibp[i:j])[0, 1] > 0.5:
+            continue  # the music pumps with it
+        # gating keeps the sound, only the level changes: troughs sound like the peaks
+        a_s, b_s = i * hop, j * hop
+        tr = lv[i:j] < np.percentile(lv[i:j], 30)
+        pk = lv[i:j] > np.percentile(lv[i:j], 70)
+        def spec(mask):
+            idx = np.flatnonzero(mask) + i
+            z = np.concatenate([m[q * hop:(q + 1) * hop] for q in idx])
+            f = np.fft.rfftfreq(8192, 1 / SR)
+            Z = np.abs(np.fft.rfft(z[:8192] * np.hanning(min(len(z), 8192)), 8192)) ** 2
+            # the envelope in third-octave bands: vibrato moves single harmonics between the two
+            # sets of frames, a different sound (a consonant, another vowel) moves the bands
+            edges = 100 * 2 ** (np.arange(17) / 3)
+            return np.sqrt([Z[(f >= lo_) & (f < hi_)].sum() for lo_, hi_ in zip(edges[:-1], edges[1:])])
+        A, B = spec(tr), spec(pk)
+        if float(np.dot(A, B) / (np.linalg.norm(A) * np.linalg.norm(B) + 1e-12)) < 0.85:
+            continue
+        top = uniform_filter1d(maximum_filter1d(lv, 27, mode="nearest"), 9, mode="nearest")
+        g = np.clip(top[i:j] - lv[i:j], 0, 18.0)
+        if np.percentile(g, 90) > 16:
+            continue  # troughs that deep are the voice stopping (consonants, dropouts), not a flicker
+        # a dip far deeper than the flicker's own troughs is something else (a consonant at the
+        # stretch's edge): it is lifted no more than the flicker is
+        g = np.minimum(g, np.percentile(g, 75) + 2.0)
+        # a flicker's trough lasts under half its cycle; a longer low stretch is the voice itself
+        # (a consonant, the end of a phrase) and is left as it is
+        period = lags[win][np.argmax(ac[win])]
+        for ra, rb in _runs(g > 3.0):
+            if rb - ra > 0.75 * period:
+                g[ra:rb] = 0.0
+        # only where it flickers right then (the 0.2-s measure that found the stretch runs over
+        # into the singing either side)
+        here = maximum_filter1d((am_s[i:j] > thr).astype(float), 9, mode="nearest")
+        g = uniform_filter1d(g * uniform_filter1d(here, 5, mode="nearest"), 3, mode="nearest")
+        out.append({"a": a_s, "b": b_s, "gain_db": g, "depth": float(np.percentile(g, 90)),
+                    "rate": float(200.0 / (lags[win][np.argmax(ac[win])]))})
+    return out
+
+
+def lift_flutter(x: np.ndarray, flut: list[dict]) -> np.ndarray:
+    if not flut:
+        return x
+    y = x.copy()
+    hop = int(0.005 * SR)
+    for c in flut:
+        a, b = c["a"], c["b"]
+        g_db = c["gain_db"]
+        t = np.arange(b - a)
+        g = 10 ** (np.interp(t, np.arange(len(g_db)) * hop + hop / 2, g_db) / 20)
+        r = min(int(0.02 * SR), (b - a) // 4)
+        w = np.ones(b - a)
+        w[:r] = np.linspace(0, 1, r)
+        w[len(w) - r:] = np.linspace(1, 0, r)
+        g = 1 + (g - 1) * w
+        y[a:b] = x[a:b] * (g[:, None] if x.ndim == 2 else g)
+    return y
 
 
 def lift_chops(x: np.ndarray, chops: list[dict], f0: np.ndarray | None = None) -> np.ndarray:
@@ -761,6 +897,12 @@ def repair(voc: np.ndarray, strength: str = "medium", progress=None,
     chops = find_chops(_mono(x), f0_b, _level_db(im, hop5) if im is not None else None, p)
     x = fill_dropouts(x, [(c["a"], c["b"]) for c in chops if c["fill"]])
     x = lift_chops(x, [c for c in chops if not c["fill"]], f0_b)
+    flut = find_flutter(_mono(x), f0_b, im, p)
+    x = lift_flutter(x, flut)
+    for c in flut:
+        events.append({"time": round(c["a"] / SR, 2), "end": round(c["b"] / SR, 2), "kind": "chop",
+                       "detail": f"choppy note (the level flickered {c['rate']:.0f} times a second, up to "
+                                 f"{c['depth']:.0f} dB), evened out"})
     for c in chops:
         ms = (c["b"] - c["a"]) / SR * 1000
         events.append({"time": round(c["a"] / SR, 2), "end": round(c["b"] / SR, 2),

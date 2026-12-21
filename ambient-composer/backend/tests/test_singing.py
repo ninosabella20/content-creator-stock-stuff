@@ -31,6 +31,63 @@ def test_psola_moves_notes_onto_the_key_and_keeps_length():
     assert abs(20 * np.log10(np.std(y) / np.std(x))) < 1.5
 
 
+def _between_harmonics_db(y, f_hz, a, b):
+    """Energy between the harmonics against the energy on them (dB) for a steady note in [a, b)."""
+    seg = y[a:b].astype(np.float64)
+    X = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
+    df = SR / len(seg)
+    on = off = 0.0
+    for k in range(1, int(4000 / f_hz)):
+        on += X[int(k * f_hz / df) - 2:int(k * f_hz / df) + 3].sum()
+        m, w = (k + 0.5) * f_hz / df, int(0.25 * f_hz / df)
+        off += X[int(m) - w:int(m) + w].sum()
+    return 10 * np.log10(off / on)
+
+
+def test_retune_tunes_cleanly_and_leaves_the_rest_exactly():
+    """The Singing Studio's shifter: notes land on the key, the voice keeps its clean harmonics (the old
+    grain-based shifter smeared noise between them: a rough, buzzy, choppy sound), and wherever nothing
+    is corrected the vocal comes out sample for sample as it went in."""
+    x = _sung([60, 62, 64, 65, 67], detune=0.4)
+    tr = pitch.track(x, SR)
+    p = pitch.plan(tr["f0"], 0, "major", hardness=0.5)
+    y = pitch.retune(x, SR, tr["f0"], p["correction"])
+    assert len(y) == len(x)
+    after = pitch.plan(pitch.track(y, SR)["f0"], 0, "major")["notes"]
+    assert len(after) >= 4 and all(abs(n["off_cents"]) <= 10 for n in after), after
+    assert abs(20 * np.log10(np.std(y) / np.std(x))) < 0.5
+    # a steady note moved by a third of a semitone: harmonics as clean as a voice sung there
+    t = np.arange(int(1.2 * SR)) / SR
+    v = mtb._voice(np.full(len(t), 57.0)).astype(np.float32)
+    f0 = pitch.track(v, SR)["f0"]
+    c = np.full(len(f0), 0.33)
+    a, b = int(0.3 * SR), int(0.9 * SR)
+    f_new = 440 * 2 ** ((57.33 - 69) / 12)
+    clean = _between_harmonics_db(pitch.retune(v, SR, f0, c), f_new, a, b)
+    grainy = _between_harmonics_db(pitch.psola(v, SR, f0, c), f_new, a, b)
+    ref = _between_harmonics_db(mtb._voice(np.full(len(t), 57.33)).astype(np.float32), f_new, a, b)
+    assert clean < ref + 3 and clean < grainy - 3, (clean, grainy, ref)
+    # corrected for a moment in the middle: before it, and a moment after, nothing changed at all
+    c = np.zeros(len(tr["f0"]))
+    c[100:140] = 0.5
+    y = pitch.retune(x, SR, tr["f0"], c)
+    assert np.array_equal(y[: int(0.95 * SR)], x[: int(0.95 * SR)])
+    assert np.array_equal(y[int(2.3 * SR):], x[int(2.3 * SR):])
+
+
+def test_fast_runs_are_not_cut_as_unsteady():
+    """A quick run of notes with leaps moves the pitch as fast as a voice hunting for the note, but it
+    settles on each note: it is singing, and cutting it leaves holes (the choppy sound).
+    (Up to ~7 notes a second; faster than that the tracker can't tell it from a voice hunting.)"""
+    run = [57, 61, 64, 61, 57, 61, 64, 69, 64, 61, 57]
+    for glide in (0.03, 0.05):
+        curve = np.concatenate([np.r_[np.linspace(a, b, int(glide * SR)), np.full(int(0.1 * SR), b)]
+                                for a, b in zip([run[0]] + run[:-1], run)])
+        x = mtb._voice(np.r_[np.full(int(0.4 * SR), 57.0), curve, np.full(int(0.4 * SR), 57.0)]).astype(np.float32)
+        p = pitch.plan(pitch.track(x, SR)["f0"], 9, "major", strictness="gentle")
+        assert not p["cut"].any(), [n for n in p["notes"] if n["cut"]]
+
+
 def test_way_off_and_unsteady_notes_are_cut_unless_the_backing_plays_them():
     # C major; D#4 (63) is a semitone off the key, between D and E
     x = _sung([60, 63, 67], detune=0.0)

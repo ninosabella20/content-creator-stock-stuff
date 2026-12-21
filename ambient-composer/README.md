@@ -143,12 +143,17 @@ trim again. *Use the full beat* undoes it.
   that clearly helps.
 * **Tunes it.** Pitch is tracked (pYIN) and every note is moved onto the nearest note of the beat's
   key, or onto an out-of-key note the backing is playing right then. *Natural* keeps your slides and
-  vibrato; *Hard* snaps to each note (the auto-tune effect). The pitch shifting is TD-PSOLA, so
-  timing and the voice's character stay. The tracker's slips (a few frames where it loses the voice,
+  vibrato; *Hard* snaps to each note (the auto-tune effect). The pitch is shifted by reading the
+  voice back slightly faster or slower (band-limited resampling) and stepping back or forward by
+  exactly one pitch period, crossfaded, whenever the timing drifts; that happens only on steady
+  vowels. It keeps the voice smooth and clean: the older grain-by-grain shifter (TD-PSOLA) left a
+  rough, buzzy layer between the harmonics even on tiny corrections. Where nothing is corrected the
+  voice is left bit for bit as it was, so timing and the voice's character stay. The tracker's slips (a few frames where it loses the voice,
   or jumps an octave) are mended first, so a held line stays one smooth line instead of coming out
   choppy, and every note change, even in *Hard*, glides over at least 30 ms.
 * **Cuts what's way off.** Notes too far off to fix (85+ cents, or 45+ cents when the note they'd
-  snap to isn't in the chord), and stretches where the pitch never settles, are faded out; a phrase
+  snap to isn't in the chord), and stretches where the pitch never settles, are faded out (fast
+  runs and leaps that settle on each note, up to ~7 notes a second, are kept); a phrase
   that's mostly off is muted. Everything cut is listed with its time and reason (click to hear it as
   sung). *Never / Only way off / Strict* sets how picky this is.
 * **Mixes the song.** Vocal chain: high-pass, two-stage compression, de-esser, presence, reverb and a
@@ -232,6 +237,10 @@ say whether it is **a full song** or **a vocal only**, and pick a strength.
     comes straight back, including fast on/off chopping. A chop is the same sound turned down (every
     harmonic drops by the same amount), so it is turned back up millisecond by millisecond. When
     nothing of the voice is left, the moment is rebuilt like a gap.
+  * *Flickering notes*: a held note whose level stutters down and up 7.5–20 times a second (a
+    glitchy export or stream, an overdone gate, a cheap auto-tune breaking up). Each trough is
+    lifted to the level around it; vibrato's own small level wobble, words and music that pumps the
+    same way are left alone.
   * *Gaps*: the voice cuts out mid-note. Filled by continuing the voice from both sides, lined up
     to its pitch periods.
   * *Voice cracks*: the pitch breaks away and snaps back. The snap is measured in the waveform (a

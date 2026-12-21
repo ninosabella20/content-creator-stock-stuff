@@ -206,6 +206,32 @@ def test_words_and_quick_notes_are_left_alone():
             assert rep["events"] == [], (tuned, strength, rep["events"])
 
 
+def test_a_flickering_note_is_evened_out():
+    """A held note whose level is gated down and up 12 times a second (a glitchy export or stream, an
+    overdone gate) comes back steady. Vibrato's own level wobble is left alone."""
+    t = np.arange(int(2.4 * SR)) / SR
+    curve = 60 + 0.3 * np.sin(2 * np.pi * 5.5 * t) * np.clip((t - 0.2) / 0.2, 0, 1)
+    env = np.minimum(1, t / 0.03) * np.minimum(1, (t[-1] - t) / 0.05)
+    clean = (mtb._voice(curve, seed=2, breath=0.02) * env).astype(np.float32)
+    a, b = int(0.8 * SR), int(1.4 * SR)
+    sq = np.clip(3 * np.sin(2 * np.pi * 12 * t[: b - a]), -1, 1) * 0.5 + 0.5
+    bad = clean.copy()
+    bad[a:b] *= (10 ** (-10 * (1 - sq) / 20)).astype(np.float32)
+    x = np.stack([bad, bad], 1)
+    y, rep = vocal_repair.repair(x, "medium")
+    assert [e for e in rep["events"] if e["kind"] == "chop" and 0.75 < e["time"] < 1.45], rep["events"]
+    hop = int(0.005 * SR)
+
+    def ripple(z):  # spread (dB) of the 5-ms level across the gated stretch
+        n = (b - a) // hop
+        lv = 10 * np.log10((z[a:a + n * hop].astype(np.float64) ** 2).reshape(n, hop).mean(1) + 1e-12)
+        return float(np.percentile(lv, 90) - np.percentile(lv, 10))
+    assert ripple(y[:, 0]) < ripple(bad) - 5 and ripple(y[:, 0]) < ripple(clean) + 3
+    # the same note without the gating: nothing to do
+    _, rep = vocal_repair.repair(np.stack([clean, clean], 1), "medium")
+    assert rep["events"] == [], rep["events"]
+
+
 def test_benchmark_regression(tmp_path, monkeypatch):
     """Four songs of tools/cleanup_bench.py at Medium: every kind of fault is mostly found and
     clearly improved, and nothing else in the song changes."""

@@ -13,7 +13,11 @@ pulse; two leitmotifs (A and B) restated across cues in different keys, tempi an
 instrumentation; mixed WAV/MP3/FLAC files; 0:51–2:12 per cue (9:23 in total). It is a sketch
 orchestra, not a stand-in for a real recording – see limitations.
 
-## Automated tests (`python -m pytest -q`) – 103 passed, 2 skipped
+## Automated tests (`python -m pytest -q`) – 106 passed, 2 skipped
+
+(In one full run `test_album_flow_to_upload_kit` failed once with the plan still empty right after
+its job reported done, and passed when run again on its own: a timing race under load in the album
+flow, which this round didn't touch.)
 
 | Area | What is verified |
 |---|---|
@@ -106,6 +110,14 @@ Automated (`tests/test_cleanup.py`):
   Singing Studio tests still pass.
 * Browser: upload as *vocal only*, fix list, Before/After, MP3 download, redo at Strong, home card and
   top bar, phone width with no sideways scroll, no console errors.
+* Flickering notes (`test_a_flickering_note_is_evened_out`): a held note with vibrato, gated 10 dB
+  down and up 12 times a second for 0.6 s, is found and its level ripple drops by more than 5 dB; the
+  same note without the gating gets no fixes.
+* Benchmark, flickering notes (planted as level gating on held notes), Medium: on the 24 held-out
+  songs found 82% → 100% and brought 9.0 → 10.6 dB closer to the clean song; on the tuning songs
+  60% → 100%, 1.7 → 4.0 dB. False fixes, change outside faults and change to clean songs stay at 0 on
+  the held-out songs (the worst tuning song changes −29.5 dB just outside its flicker). Light: 40%,
+  1.2 dB (unchanged, it is stricter on purpose). Strong: 100%, 5.3 dB.
 * Not verified: real recordings (none available here) and the real separation engine in this flow
   (the Vocal Remover's engine is tested on its own).
 
@@ -201,9 +213,24 @@ real ACE-Step songs (only synthetic ones here), and RouteNote's current upload f
 
 ## Singing Studio
 
+Benchmark (`tools/tune_bench.py`, `SHIFTER=psola` for the old shifter): 12 synthetic sung lines
+(vowels, consonants, glides, vibrato, drift), every note 5–55 cents off, tuned at three strengths and
+compared with the same singer rendered exactly in tune. Old shifter (TD-PSOLA) → new one:
+* noise between the harmonics (harmonics-to-noise drop against the ideal): 4.2–5.0 dB → 0.24–0.91
+  dB, i.e. the rough, buzzy layer is gone; even a 2-cent shift with PSOLA scored worse than the new
+  shifter's full corrections
+* level dips (the choppy sound): 0.01/s both; notes land within 0.8–2.2 cents of the target
+* singing wrongly cut as "never settles": 0.71% → 0.12% of the sung audio (fast runs used to be cut)
+* Where nothing is corrected the output is bit-identical to the input.
+
+
 Automated (`tests/test_singing.py`; synthetic singer from `tools/make_test_beats.singer`: a harmonic
 voice with formants and vibrato singing chord tones, every note a known amount out of tune):
 * PSOLA moves notes 35–45 cents off to within 15 cents and keeps the length and level.
+* The new shifter tunes within 10 cents, keeps the level within 0.5 dB, adds under 3 dB of noise
+  between the harmonics (PSOLA adds 3+ dB more), and leaves untouched stretches bit-identical.
+* A fast run with leaps (100-ms notes, 30–50 ms glides) is not cut as "never settles" (the old
+  code cut 5–9 of its 11 notes at any speed); runs faster than ~7 notes a second still can be.
 * A note a semitone outside the key is cut, but kept and tuned to it when the backing plays that
   note; a note that never settles is cut; nothing is cut with cutting set to *Never*.
 * Tracker slips (25 dropouts of 1–5 frames and octave jumps planted in an 8-note line, hard tuning,

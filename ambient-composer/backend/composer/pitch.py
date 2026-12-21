@@ -185,7 +185,9 @@ def _unsteady(midi: np.ndarray, limit: float) -> np.ndarray:
     out = np.zeros(len(midi), bool)
     if limit >= 999 or v.sum() < 25:
         return out
-    m = np.where(v, midi, 0.0)
+    # gaps filled first: a 0 next to the voice would read as a jump of hundreds of semitones per second
+    idx = np.flatnonzero(v)
+    m = np.interp(np.arange(len(midi)), idx, midi[idx])
     m = median_filter(m, size=3, mode="nearest")
     speed = np.abs(np.gradient(m)) / HOP_S
     speed[~v] = 0
@@ -199,7 +201,13 @@ def _unsteady(midi: np.ndarray, limit: float) -> np.ndarray:
             j = i
             while j < len(fast) and fast[j]:
                 j += 1
-            if j - i >= 20:
+            # a fast run of notes (a melisma, quick leaps) moves just as fast, but it holds still on
+            # each note in between; a voice hunting for the note, or cracking, hardly ever does
+            # (held: >= 40 ms nearly still; a wobbling voice only pauses for an instant at each turn)
+            still = (speed[i:j] < 8.0) & v[i:j]
+            e = np.flatnonzero(np.diff(np.r_[0, still.astype(np.int8), 0]))
+            held = sum(b - a for a, b in zip(e[::2], e[1::2]) if b - a >= 4) / max(1, int(v[i:j].sum()))
+            if j - i >= 20 and held < 0.3:
                 out[i:j] = True
             i = j
         else:
@@ -292,3 +300,172 @@ def apply_cut(x: np.ndarray, sr: int, cut: np.ndarray) -> np.ndarray:
     k = int(0.04 * sr)
     keep = np.clip(np.convolve(keep, np.ones(k) / k, mode="same"), 0, 1)
     return (x * keep).astype(np.float32)
+
+
+# ---------------------------------------------------------------- retune: the smooth pitch shifter
+def _fill(a: np.ndarray, max_gap: int, rest: float, ease: int = 8) -> np.ndarray:
+    """NaN frames filled: gaps up to ``max_gap`` frames by a straight line between their ends, longer
+    gaps (and the ends) by easing from the nearest value to ``rest`` over ``ease`` frames."""
+    a = np.asarray(a, float)
+    v = ~np.isnan(a)
+    out = np.full(len(a), rest)
+    if not v.any():
+        return out
+    idx = np.flatnonzero(v)
+    out[v] = a[v]
+    for p, q in zip(idx[:-1], idx[1:]):
+        if q - p <= 1:
+            continue
+        if q - p - 1 <= max_gap:
+            out[p + 1:q] = np.interp(np.arange(p + 1, q), [p, q], [a[p], a[q]])
+        else:
+            k = np.arange(1, q - p)
+            out[p + 1:q] = rest + (a[p] - rest) * np.clip(1 - k / ease, 0, 1) \
+                + (a[q] - rest) * np.clip(1 - (q - p - k) / ease, 0, 1)
+    k = np.arange(idx[0])
+    out[:idx[0]] = rest + (a[idx[0]] - rest) * np.clip(1 - (idx[0] - k) / ease, 0, 1)
+    k = np.arange(1, len(a) - idx[-1])
+    out[idx[-1] + 1:] = rest + (a[idx[-1]] - rest) * np.clip(1 - k / ease, 0, 1)
+    return out
+
+
+_SINC_TAPS = 16
+
+
+def _sinc_table(steps: int = 512) -> np.ndarray:
+    """Kaiser-windowed sinc kernels for ``steps`` fractional positions (rows), 16 taps each."""
+    half = _SINC_TAPS // 2
+    fr = np.arange(steps)[:, None] / steps
+    k = np.arange(-half + 1, half + 1)[None, :] - fr  # tap offsets from the read point
+    w = np.kaiser(2 * half + 1, 8.0)
+    win = np.interp(k + half, np.arange(2 * half + 1), w)
+    h = np.sinc(k * 0.97) * 0.97 * win  # a hair under Nyquist, so nothing folds back
+    return (h / h.sum(1, keepdims=True)).astype(np.float64)
+
+
+_TABLE = None
+
+
+def _read(x: np.ndarray, pos: np.ndarray) -> np.ndarray:
+    """``x`` (n,) or (n, ch) read at fractional sample positions, band-limited."""
+    global _TABLE
+    if _TABLE is None:
+        _TABLE = _sinc_table()
+    steps = len(_TABLE)
+    half = _SINC_TAPS // 2
+    n = len(x)
+    pad = np.pad(x, ((half + 1, half + 1),) + ((0, 0),) * (x.ndim - 1))
+    out = np.empty((len(pos),) + x.shape[1:], np.float64)
+    for c0 in range(0, len(pos), 1 << 16):
+        p = np.clip(pos[c0:c0 + (1 << 16)], 0, n - 1)
+        i = np.floor(p).astype(np.int64)
+        f = np.minimum((p - i) * steps, steps - 1).astype(np.int64)
+        h = _TABLE[f]  # (m, taps)
+        base = i + 2  # pad index of x[i - half + 1] (x[j] is pad[j + half + 1])
+        acc = 0.0
+        for t in range(_SINC_TAPS):
+            col = pad[base + t]
+            acc = acc + (h[:, t, None] * col if x.ndim == 2 else h[:, t] * col)
+        exact = p == i  # on a sample: that sample, untouched
+        if exact.any():
+            acc[exact] = x[i[exact]]
+        out[c0:c0 + len(p)] = acc
+    return out
+
+
+def retune(x: np.ndarray, sr: int, f0: np.ndarray, semitones: np.ndarray, mend: bool = True) -> np.ndarray:
+    """Shift the pitch of ``x`` (mono or (n, ch)) by ``semitones`` per 10 ms frame, smoothly.
+
+    The voice is resampled at the new rate all the way through (no grains, so nothing rough or
+    phasey), and to keep it in time a whole pitch period is skipped or repeated whenever it drifts
+    more than half a period: the jump is placed where the waveform matches itself best and crossfaded
+    over one period, so it can't be heard (and never across a consonant). The shift bridges the
+    tracker's short dropouts, so a held note doesn't flip between tuned and untuned sound; where
+    nothing is shifted the voice eases back to its exact original timing. Formants move with the
+    pitch, by at most a few percent for a tuning correction.
+    """
+    x = np.asarray(x)
+    n = len(x)
+    if mend:
+        f0 = clean(f0)
+    f0 = np.asarray(f0, float)
+    v = ~np.isnan(f0)
+    st = np.asarray(semitones, float)[: len(f0)]
+    if n == 0 or not v.any() or not np.any(np.abs(st[v]) > 0.003):
+        return x.astype(np.float32).copy()
+    # the shift carries across short breaks in the voice (a glottal stop, a tracker dropout) and
+    # eases off over 40 ms into consonants and silences, which are left as they are
+    st_f = _fill(np.where(v, st, np.nan), 6, 0.0, ease=4)
+    gap = int(round(0.35 / HOP_S))
+    lp_f = _fill(np.where(v, np.log2(np.where(v, f0, 1.0)), np.nan), gap, np.log2(150.0))
+    t = np.arange(len(f0)) * HOP_S * sr
+    r = 2 ** (np.interp(np.arange(n), t, st_f) / 12)
+    per = sr / 2 ** np.interp(np.arange(n), t, lp_f)
+    idx = np.arange(n, dtype=float)
+    mono = x.mean(1) if x.ndim == 2 else x
+    # jumps only inside steady voice: never across a consonant's burst or hiss
+    from scipy.ndimage import binary_erosion
+    steady = binary_erosion(v, iterations=2)
+    ok = np.interp(np.arange(n), t, steady.astype(float)) > 0.99
+    active = np.abs(r - 1) > 1e-7
+    pos = np.empty(n)
+    jumps = []  # (sample, jump, crossfade length)
+    D = 0.0  # how far the read point lags the output (samples)
+    e = np.flatnonzero(np.diff(np.r_[0, active.astype(np.int8), 0]))
+    bounds = sorted(set([0, n] + list(e)))
+    for a, b in zip(bounds[:-1], bounds[1:]):
+        if not active[a]:
+            # no shift here: ease back into the original timing (the read speed differs by at most
+            # 0.25%, a few cents), so where nothing is corrected the voice ends up exactly as it was
+            if abs(D) < 1e-3:
+                pos[a:b] = idx[a:b]
+                D = 0.0
+            else:
+                T = max(2 * abs(D) / 0.0025, 0.05 * sr)  # D (1 - k/T)^2: steepest at the start
+                k = np.arange(b - a)
+                pos[a:b] = idx[a:b] - D * np.clip(1 - k / T, 0, None) ** 2
+                D = D * max(0.0, 1 - (b - a) / T) ** 2
+            continue
+        raw = (a - D) + np.concatenate([[0.0], np.cumsum(r[a:b - 1])])
+        jt = 0.0
+        s0 = a
+        while s0 < b:
+            d = idx[s0:b] - raw[s0 - a:] + jt
+            over = np.flatnonzero((np.abs(d) > 0.6 * per[s0:b]) & ok[s0:b])
+            if not len(over):
+                break
+            s = s0 + int(over[0])
+            P = per[s]
+            sign = 1.0 if d[over[0]] < 0 else -1.0  # reading ahead: go back a period, behind: forward
+            pos_s = raw[s - a] - jt
+            # the jump length near one period where the waveform repeats best
+            W = int(max(32, round(P)))
+            a0 = int(round(pos_s))
+            lo, hi = int(0.8 * P), int(1.25 * P) + 1
+            best, J = -2.0, P
+            if a0 - hi - W >= 0 and a0 + hi + W < n:
+                ref = mono[a0:a0 + W]
+                ref_n = np.sqrt(np.dot(ref, ref)) + 1e-12
+                for j in range(lo, hi):
+                    c = mono[int(a0 - sign * j):int(a0 - sign * j) + W]
+                    cc = np.dot(ref, c) / (ref_n * (np.sqrt(np.dot(c, c)) + 1e-12))
+                    if cc > best:
+                        best, J = cc, float(j)
+            jt += sign * J
+            K = int(max(16, round(min(P, 0.02 * sr))))
+            jumps.append((s, sign * J, K))
+            s0 = s + K
+        seg = raw.copy()
+        for s, J, _ in [j for j in jumps if a <= j[0] < b]:
+            seg[s - a:] -= J
+        pos[a:b] = seg
+        D = b - (seg[-1] + r[b - 1])
+    y = _read(x.astype(np.float64), pos)
+    for s, J, K in jumps:
+        e = min(n, s + K)
+        w = 0.5 - 0.5 * np.cos(np.pi * np.arange(e - s) / K)  # 0 -> 1
+        old = _read(x.astype(np.float64), pos[s:e] + J)
+        if x.ndim == 2:
+            w = w[:, None]
+        y[s:e] = (1 - w) * old + w * y[s:e]
+    return y.astype(np.float32)

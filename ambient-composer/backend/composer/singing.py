@@ -691,7 +691,7 @@ def _make_job(progress, sid: str) -> dict:
                 if vf > 20 and cut[a:b].sum() > 0.6 * vf:
                     cut[a:b] = True
                     muted.append((a, b))
-        tuned = pitch.psola(mono, SR, f0, plan["correction"])
+        tuned = pitch.retune(mono, SR, f0, plan["correction"])
         tuned = pitch.apply_cut(tuned, SR, cut)
         sub(0.9, f"{name}: putting it in place")
         placed[slot] = _place(tuned, bounds, shifts, offset, n_out)
