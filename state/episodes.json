@@ -1409,6 +1409,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-23": {
+      "date": "2026-12-23",
+      "status": "published",
+      "run_id": "51541199377",
+      "updated_at": "2026-12-24T08:17:55+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 576.689,
+      "words": 1457,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/chinese-tech-giants-reportedly-committed-045402250.html",
+        "https://finance.yahoo.com/media-advertising/articles/applovin-acquire-criteo-1-5-121814702.html",
+        "https://finance.yahoo.com/energy/articles/amazon-just-signed-20-nuclear-191928917.html",
+        "https://finance.yahoo.com/markets/stocks/articles/imperial-brands-stock-surges-altria-142949241.html",
+        "https://finance.yahoo.com/technology/ai/articles/bank-america-ceo-targets-250-153746317.html",
+        "https://finance.yahoo.com/healthcare/articles/abbvie-next-big-weight-loss-225003137.html",
+        "https://finance.yahoo.com/markets/stocks/articles/boeing-dreamliner-gets-6-76-143253956.html",
+        "https://finance.yahoo.com/markets/stocks/articles/nucor-nue-focus-again-market-160816511.html",
+        "https://finance.yahoo.com/energy/articles/investors-reacting-exxonmobil-stock-papua-200805106.html",
+        "https://finance.yahoo.com/energy/articles/enlt-plans-expand-european-portfolio-130100568.html",
+        "https://finance.yahoo.com/real-estate/articles/prologis-dominates-sofla-industrial-sales-140000324.html"
+      ],
+      "produced_at": "2026-12-24T08:17:45+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "nWZCzYt4yU0",
+        "url": "https://youtu.be/nWZCzYt4yU0",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "23 Dec 2026: S&P 500 Caps Weekly Gain at 5.5% as Dow Crosses 50,000",
+        "description": "The S&P 500 rose 0.79 percent on Wednesday, capping a 5.5 percent weekly gain as the Dow closed above 50,000 for the first time. Markets rallied on cooling November inflation, falling oil prices, and an extended U.S.-China trade truce.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:12 Market Overview\n00:45 Information Technology: Intel Corporation\n01:26 Communication Services: AppLovin Corporation\n02:04 Consumer Discretionary: Amazon.com, Inc.\n02:49 Consumer Staples: Imperial Brands PLC\n03:28 Financials: Bank of America Corporation\n04:08 Health Care: AbbVie Inc.\n04:46 Industrials: Boeing Co.\n05:23 Materials: Nucor Corporation\n06:01 Energy: Exxon Mobil Corporation\n06:41 Utilities: Enlight Renewable Energy Ltd.\n07:19 Real Estate: Prologis Inc.\n07:56 Geopolitical Intelligence\n08:55 The Takeaway\n\nSources\n• Information Technology: Intel Corporation (INTC): Chinese Tech Giants Commit to Buying Intel Chips [Motley Fool, 2026-12-24] https://finance.yahoo.com/markets/stocks/articles/chinese-tech-giants-reportedly-committed-045402250.html\n• Communication Services: AppLovin Corporation (APP): AppLovin to Acquire Criteo in $1.5 Billion All-Cash Deal [GuruFocus.com, 2026-12-23] https://finance.yahoo.com/media-advertising/articles/applovin-acquire-criteo-1-5-121814702.html\n• Consumer Discretionary: Amazon.com, Inc. (AMZN): Amazon Signs 20-Year Nuclear Power Deal to Support Energy Infrastructure [Barchart, 2026-12-23] https://finance.yahoo.com/energy/articles/amazon-just-signed-20-nuclear-191928917.html\n• Consumer Staples: Imperial Brands PLC (IMB.L): Altria and Japan Tobacco Submit $40 Billion Final Bid for Imperial Brands [Investing.com, 2026-12-23] https://finance.yahoo.com/markets/stocks/articles/imperial-brands-stock-surges-altria-142949241.html\n• Financials: Bank of America Corporation (BAC): Bank of America Targets $250 Billion in Power and Data Center Financing [TIKR, 2026-12-23] https://finance.yahoo.com/technology/ai/articles/bank-america-ceo-targets-250-153746317.html\n• Health Care: AbbVie Inc. (ABBV): AbbVie Licenses New Weight-Loss Candidate Following Positive Trial Results [Motley Fool, 2026-12-23] https://finance.yahoo.com/healthcare/articles/abbvie-next-big-weight-loss-225003137.html\n• Industrials: Boeing Co. (BA): EVA Air Orders 16 Boeing Dreamliners and GE Engines Worth Billions [Benzinga, 2026-12-23] https://finance.yahoo.com/markets/stocks/articles/boeing-dreamliner-gets-6-76-143253956.html\n• Materials: Nucor Corporation (NUE): Nucor Projects Strong Q4 Earnings Driven by Steel Mill Pricing [Simply Wall St., 2026-12-23] https://finance.yahoo.com/markets/stocks/articles/nucor-nue-focus-again-market-160816511.html\n• Energy: Exxon Mobil Corporation (XOM): ExxonMobil Approves Final Investment Decision for Papua LNG Project [Simply Wall St., 2026-12-22] https://finance.yahoo.com/energy/articles/investors-reacting-exxonmobil-stock-papua-200805106.html\n• Utilities: Enlight Renewable Energy Ltd. (ENLT): Enlight Renewable Energy Plans European Portfolio Expansion via EEF Acquisition [Zacks, 2026-12-22] https://finance.yahoo.com/energy/articles/enlt-plans-expand-european-portfolio-130100568.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-23",
+        "date": "2026-12-23",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-23/market-brief-daily-2026-12-23.mp3",
+        "mp3_bytes": 9364122,
+        "duration": 577
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
