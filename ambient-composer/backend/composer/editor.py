@@ -414,6 +414,96 @@ def find_parts(eid: str, bpm: float, offset: float, beats_per_bar: int = 4) -> l
              "label": lab} for pt, lab in zip(parts, labels)]
 
 
+def find_harmony(eid: str, bpm: float, offset: float, beats_per_bar: int = 4, key: dict | None = None) -> dict:
+    """The chord of every bar plus how loud and busy each bar is, for parts written to fit the song.
+
+    Chords: the bar's pitch content (harmonic part only, so drums don't smear it) matched against the 24
+    major and minor triads, with the bass note voting for the root and chords in the song's key preferred;
+    a smoothing pass (Viterbi) keeps chords from flickering between bars. Bars with almost no pitched
+    sound get no chord."""
+    import librosa
+    x = audio_io.decode(sdir(eid) / "beat.flac")
+    sr, hop = 22050, 512
+    y = librosa.resample(audio_io.to_mono(x), orig_sr=audio_io.SR, target_sr=sr)
+    dur = len(y) / sr
+    bar = 60.0 / bpm * beats_per_bar
+    b0 = -int(np.ceil(offset / bar - 1e-6))
+    nb = int(np.ceil((dur - offset) / bar - 1e-6))
+    S = np.abs(librosa.stft(y, n_fft=4096, hop_length=hop))
+    H, _ = librosa.decompose.hpss(S, kernel_size=31)
+    freqs = librosa.fft_frequencies(sr=sr, n_fft=4096)
+    ch = librosa.feature.chroma_stft(S=H ** 2, sr=sr, n_fft=4096, tuning=0.0)
+    low = (freqs >= 35) & (freqs < 260)
+    midi = np.round(librosa.hz_to_midi(np.maximum(freqs[low], 1))).astype(int) % 12
+    bass_frames = np.zeros((12, H.shape[1]))
+    for pc in range(12):
+        bass_frames[pc] = (H[low][midi == pc] ** 2).sum(0)
+    mel = librosa.feature.melspectrogram(S=S ** 2, sr=sr, n_mels=64)
+    loud = librosa.power_to_db(mel.sum(0) + 1e-10)
+    ons = librosa.onset.onset_strength(S=librosa.power_to_db(mel), sr=sr)
+    harm_e = (H ** 2).sum(0)
+    n = min(ch.shape[1], len(loud), len(ons))
+    tonic = (key or {}).get("tonic")
+    mode = (key or {}).get("mode")
+    if tonic is not None:
+        steps = [0, 2, 3, 5, 7, 8, 10] if mode == "minor" else [0, 2, 4, 5, 7, 9, 11]
+        scale = {(tonic + s_) % 12 for s_ in steps}
+    else:
+        scale = None
+    cands = [(r, q) for r in range(12) for q in ("maj", "min")]
+    T = np.zeros((24, 12))
+    for i, (r, q) in enumerate(cands):
+        T[i, r], T[i, (r + (3 if q == "min" else 4)) % 12], T[i, (r + 7) % 12] = 1.0, 0.8, 0.8
+    T /= np.linalg.norm(T, axis=1, keepdims=True)
+    prior = np.zeros(24)
+    if scale:
+        for i, (r, q) in enumerate(cands):
+            tones = {r, (r + (3 if q == "min" else 4)) % 12, (r + 7) % 12}
+            prior[i] = 0.08 if tones <= scale else -0.05
+    rows, obs, energy, busy, voiced = [], [], [], [], []
+    for k in range(b0, nb):
+        fa = int(max(0.0, offset + k * bar) * sr / hop)
+        fb = int(min(dur, offset + (k + 1) * bar) * sr / hop)
+        fa, fb = min(fa, n - 1), max(min(fb, n), min(fa, n - 1) + 1)
+        c = ch[:, fa:fb].mean(1)
+        c = c / (np.linalg.norm(c) + 1e-9)
+        bs = bass_frames[:, fa:fb].sum(1)
+        bs = bs / (bs.max() + 1e-12)
+        o = T @ c + prior + 0.12 * np.array([bs[r] for r, _ in cands])
+        obs.append(o)
+        energy.append(float(loud[fa:fb].mean()))
+        busy.append(float(ons[fa:fb].mean()))
+        voiced.append(float(harm_e[fa:fb].mean()))
+        rows.append(k)
+    O = np.array(obs)
+    # Viterbi: staying on a chord is free, changing costs a little
+    stay = 0.06
+    score = O[0].copy()
+    back = np.zeros(O.shape, dtype=int)
+    for t in range(1, len(O)):
+        best_prev = int(np.argmax(score))
+        move = score[best_prev] - stay
+        back[t] = np.where(score >= move, np.arange(24), best_prev)
+        score = np.maximum(score, move) + O[t]
+    path = [int(np.argmax(score))]
+    for t in range(len(O) - 1, 0, -1):
+        path.append(int(back[t][path[-1]]))
+    path.reverse()
+    v = np.array(voiced)
+    quiet = v < 0.05 * (np.percentile(v, 90) + 1e-12)
+    def norm(a):
+        a = np.array(a)
+        lo, hi = np.percentile(a, 10), np.percentile(a, 90)
+        return np.clip((a - lo) / (hi - lo + 1e-9), 0, 1)
+    en, bz = norm(energy), norm(busy)
+    out = []
+    for i, k in enumerate(rows):
+        r, q = cands[path[i]]
+        out.append({"bar": k, "root": None if quiet[i] else r, "minor": q == "min",
+                    "energy": round(float(en[i]), 3), "busy": round(float(bz[i]), 3)})
+    return {"bars": out, "beats_per_bar": beats_per_bar}
+
+
 # --------------------------------------------------------------- your own sounds
 def _trim(x: np.ndarray) -> np.ndarray:
     """Cuts the silence before and after the sound, and levels it to just under full scale."""

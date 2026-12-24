@@ -1,3 +1,4 @@
+import type { HarmonyBar } from "./editor/autopart";
 import type { EdPart, EditorListItem, EditorSession, CleanKind, CleanSong, CleanStrength, AlbumSongSource, SingTrimOptions, SingListItem, SingSession, SingSettings, SingSlot, Album, AlbumDetails, AlbumListItem, AlbumSource, RunList, Song, SongStem, VocalsList, AppSettings, Beat, LiveSession, BeatListItem, BeatSpec, Block, Compatibility, Job, Plan, Project, ProjectListItem, Settings } from "./types";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -278,6 +279,9 @@ export const editorApi = {
     fetch(ED(id), { method: "PATCH", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   remove: (id: string) => req<{ ok: boolean }>("DELETE", ED(id)),
   duplicate: (id: string) => req<EditorSession>("POST", `${ED(id)}/duplicate`),
+  harmony: (id: string, bpm: number, offset: number, beatsPerBar: number, tonic: number | null, mode: string | null) =>
+    req<{ bars: HarmonyBar[] }>("GET", `${ED(id)}/harmony?bpm=${bpm}&offset=${offset}&beats_per_bar=${beatsPerBar}` +
+      (tonic != null ? `&tonic=${tonic}&mode=${mode ?? "major"}` : "")),
   parts: (id: string, bpm: number, offset: number, beatsPerBar: number) =>
     req<{ parts: EdPart[] }>("GET", `${ED(id)}/parts?bpm=${bpm}&offset=${offset}&beats_per_bar=${beatsPerBar}`),
   mix: (id: string, wav: Blob) => {

@@ -90,6 +90,17 @@ patterns with known answers, less certain on dense real mixes – the page shows
 Add your own instruments on top of a beat and place every note yourself. Open it from the home page
 (**Open Editor**) or from any Beat Maker version (**Open in Editor**), or drop in any audio file.
 
+- **Write a part for me (the easy way).** Press **+ Add instrument** and pick a sound (with *Write a part
+  for me* ticked, the default). The app writes a part for the whole song and plays the song with it right
+  away, from just before the loudest part. The part follows the beat itself: the chord of every bar (found
+  by listening), the tempo, and the song's parts (less in the intro, outro and quiet bars, the most in the
+  loud parts; a melody repeats in every repeat of a section, like a hook). The panel that opens lets you
+  pick what it plays (*Chords*, *Pad*, *Bass line*, *Arpeggio*, *Melody*, *Drums*, *Accents*; the
+  instrument's natural one is chosen for you), *Simpler / Normal / Busier*, **↻ Try another** for a new
+  take on the same idea, *Quieter / Louder*, then **✓ Keep it** or **✕ Remove**. Every note can still be
+  edited below, and an existing track gets the same with **✨ Write a part for me** above its notes.
+  Untick *Write a part for me* to get an empty track instead.
+
 - **The grid.** When a beat is opened, its tempo, where bar 1 starts and its key are found
   automatically (tested on trap, house and boom-bap beats with silence of 0–1 s before the first hit:
   27 of 27 bar-1 positions within 25 ms). Notes are placed in bars and beats, so they land on the

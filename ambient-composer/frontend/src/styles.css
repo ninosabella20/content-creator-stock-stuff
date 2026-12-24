@@ -557,6 +557,8 @@ a { color: var(--accent); }
 .small-seg button { padding: 3px 6px; font-size: 11px; }
 .ed-rollcard { padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .ed-tools { gap: 10px; }
+.ed-aud { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--accent); background: rgba(196, 167, 231, 0.08); display: flex; flex-direction: column; gap: 8px; }
+.ed-aud .row { flex-wrap: wrap; }
 .ed-fill { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .roll { position: relative; overflow: auto; height: min(62vh, 560px); border: 1px solid var(--line); border-radius: 8px; background: #0e1018; outline: none; }
 .roll:focus-visible { border-color: rgba(196, 167, 231, 0.5); }

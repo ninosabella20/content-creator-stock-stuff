@@ -689,6 +689,16 @@ def editor_parts(eid: str, bpm: float, offset: float, beats_per_bar: int = 4):
     return {"parts": editor.find_parts(d["id"], bpm, offset, beats_per_bar)}
 
 
+@app.get("/api/editor/{eid}/harmony")
+def editor_harmony(eid: str, bpm: float, offset: float, beats_per_bar: int = 4, tonic: int | None = None,
+                   mode: str | None = None):
+    d = _ed(eid)
+    if not (40 <= bpm <= 220 and -4 <= offset <= 60 and 2 <= beats_per_bar <= 7):
+        raise HTTPException(400, "Bad grid.")
+    key = {"tonic": tonic % 12, "mode": "minor" if mode == "minor" else "major"} if tonic is not None else None
+    return editor.find_harmony(d["id"], bpm, offset, beats_per_bar, key)
+
+
 @app.delete("/api/editor/{eid}")
 def editor_delete(eid: str):
     _ed(eid)

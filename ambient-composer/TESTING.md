@@ -297,6 +297,19 @@ phone width (no console errors). **Not verified on Kaggle yet:** the notebook's 
 after the last build) and its file tidying, and 4–7 minute versions (ACE-Step 1.5 supports up to
 10 min; T4 memory for a 7-minute song is untested, and versions that long are made one at a time).
 
+## Editor: write a part for me
+
+Automated (`tests/test_editor.py::test_harmony_finds_each_bars_chord`): on the trap and house test songs
+(Am–F–G–Em in the intro and A part, F–G–C–Am in the louder B part, one chord per bar) every bar's chord
+comes back right and the B part reads louder than A. Browser (Playwright, a 90-s house beat): picking
+Piano adds a track with a whole-song part and starts playback straight away; Bass line, Melody, Arpeggio,
+Busier and Try another each rewrite it (161 / 56 / 340 / 644 notes); an 808 kit gets a drum part
+(392 hits); Keep it closes the panel; no console errors; phone width without sideways scrolling. Checked
+in the notes themselves: bass on each bar's root, chords voiced close to the last chord, melody notes on
+the beat sitting on the bar's chord, the melody only in the loud B part, nothing before bar 1.
+**Not verified:** by ear, and on real beats with dense or ambiguous chords (only synthetic songs had
+known answers); bars where the chord changes mid-bar get one chord.
+
 ## Beat Maker sound quality (tag prompts, song sections, XL model, best take, mastering)
 
 Automated: `tests/test_beat_quality.py`. On trap, house and boom-bap test songs the take score ranks the

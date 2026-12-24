@@ -170,3 +170,22 @@ def test_cuts_are_saved_sorted_and_merged(data_dir, tmp_path):
     r = c.get(f"/api/editor/{s['id']}/parts", params={"bpm": s["bpm"], "offset": s["offset"], "beats_per_bar": 4})
     assert r.status_code == 200 and r.json()["parts"] and r.json()["parts"][0]["a"] <= 0
     assert c.get(f"/api/editor/{s['id']}/parts", params={"bpm": 500, "offset": 0}).status_code == 400
+
+
+@pytest.mark.parametrize("kind", ["trap", "house"])
+def test_harmony_finds_each_bars_chord(data_dir, kind):
+    """The test songs play Am-F-G-Em (intro, A) and F-G-C-Am (B), one chord per bar: every bar's chord comes
+    back right, and the louder B part reads as louder."""
+    x, bpm = mtb.song(kind, 90, seed=1)
+    d = editor._new(kind, x, bpm)
+    h = editor.find_harmony(d["id"], d["bpm"], d["offset"], 4, d["key"])
+    names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+    got = {b["bar"]: (names[b["root"]] + ("m" if b["minor"] else "")) if b["root"] is not None else "-" for b in h["bars"]}
+    loop_a, loop_b = ["Am", "F", "G", "Em"], ["F", "G", "C", "Am"]
+    # bars 0-3 intro, 4-19 A, 20-35 B (bars counted from 0 = bar 1)
+    for k in range(0, 20):
+        assert got[k] == loop_a[k % 4], (k, got)
+    for k in range(20, 36):
+        assert got[k] == loop_b[k % 4], (k, got)
+    en = {b["bar"]: b["energy"] for b in h["bars"]}
+    assert min(en[k] for k in range(21, 35)) > max(en[k] for k in range(5, 19))

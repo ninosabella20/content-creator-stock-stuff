@@ -9,6 +9,9 @@ import { fmtTime, trackColor } from "../util";
 import { Overview, partColor } from "./editor/Overview";
 import { newId, PianoRoll, type ChordKind, type RollHandle } from "./editor/PianoRoll";
 import { SoundPicker, soundName } from "./editor/SoundPicker";
+import { ROLES, auditionStart, defaultRole, gainForRole, makePart, rolesFor, styleForRole, type Feel, type HarmonyBar, type PartRole } from "../editor/autopart";
+
+interface Audition { tid: string; role: PartRole; feel: Feel; seed: number; from: number }
 
 const PITCHES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
@@ -227,6 +230,10 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
   const [saving, setSaving] = useState<"saved" | "saving" | "error">("saved");
   const [adding, setAdding] = useState(false);
   const [parts, setParts] = useState<EdPart[] | null>(null);
+  const [aud, setAud] = useState<Audition | null>(null);
+  const [writing, setWriting] = useState<string | null>(null);
+  const [writeForMe, setWriteForMe] = useState(true);
+  const harmony = useRef<{ grid: string; bars: Promise<HarmonyBar[]> } | null>(null);
   const [exp, setExp] = useState<{ busy: boolean; progress: number; err?: string }>({ busy: false, progress: 0 });
   const [, setTick] = useState(0);
   const lastEdit = useRef(0);
@@ -464,6 +471,48 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
     setSel(t.id);
     setAdding(false);
     engine.current.stopPreview();
+    if (writeForMe) writeFor(t.id, inst, defaultRole(INST[inst], inst), "normal", Math.floor(Math.random() * 1e9), true);
+  };
+
+  // ---------------------------------------------------------------- "write a part for me"
+  /** The beat's chords and loudness per bar, on the current grid and key (asked for once, then kept). */
+  const chordsOfBeat = (d: Doc) => {
+    const g = `${d.bpm}|${d.offset}|${d.beats_per_bar}|${d.key.tonic}|${d.key.mode}`;
+    if (!harmony.current || harmony.current.grid !== g) {
+      const bars = editorApi.harmony(eid, d.bpm, d.offset, d.beats_per_bar, d.key.tonic, d.key.mode).then((r) => r.bars);
+      bars.catch(() => { if (harmony.current?.grid === g) harmony.current = null; });
+      harmony.current = { grid: g, bars };
+    }
+    return harmony.current.bars;
+  };
+  /** Writes a whole-song part on a track and plays the song with it (from the hook, or from `from`). */
+  const writeFor = async (tid: string, inst: string, role: PartRole, feel: Feel, seed: number, fresh = false, from?: number) => {
+    const d0 = docRef.current;
+    if (!d0) return;
+    setWriting("Listening to the beat's chords…");
+    try {
+      const bars = await chordsOfBeat(d0);
+      const d = docRef.current!;
+      if (!d.tracks.some((t) => t.id === tid)) return;
+      const info = INST[inst];
+      const pieces = kitRows(inst, samples);
+      const range: [number, number] = info?.range ?? [36, 88];
+      const ctx = { bars, parts, key: d.key, bpm: d.bpm, beatsPerBar: d.beats_per_bar };
+      const notes = makePart(role, ctx, range, seed, feel, pieces);
+      const apply = (x: Doc) => ({ ...x, tracks: x.tracks.map((t) => t.id !== tid ? t : {
+        ...t, notes, ...(fresh ? { gain: gainForRole(role), style: styleForRole(role, styleFor(inst)) } : { style: styleForRole(role, t.style) }),
+      }) });
+      if (fresh) live(apply); // the undo point is the track being added: one undo takes the whole thing away
+      else edit(apply);
+      const start = from ?? auditionStart(ctx);
+      setAud({ tid, role, feel, seed, from: start });
+      setLoopOn(false);
+      if (ready) play(Math.max(0, d.offset + start * (60 / d.bpm)));
+    } catch (e: any) {
+      setErr(`Couldn't write a part: ${e.message || e}`);
+    } finally {
+      setWriting(null);
+    }
   };
   /** New sounds from the server (recorded, renamed, deleted): keep the session and the player in step. */
   const gotSession = (s: EditorSession) => {
@@ -682,13 +731,69 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
           onCuts={(cuts) => edit((d) => ({ ...d, cuts }))} onSelect={(l) => setLoop(l)} />
         <div className="row" style={{ marginTop: 10 }}>
           {!adding ? (
-            <button className="btn small" onClick={() => setAdding(true)} disabled={doc.tracks.length >= 24}>+ Add instrument</button>
+            <>
+              <button className="btn small" onClick={() => setAdding(true)} disabled={doc.tracks.length >= 24}>+ Add instrument</button>
+              <label className="row tight small" title="Pick a sound and it plays a part that follows the beat's chords and parts">
+                <input type="checkbox" checked={writeForMe} onChange={(e) => setWriteForMe(e.target.checked)} /> Write a part for me
+              </label>
+            </>
           ) : (
             <SoundPicker eid={eid} engine={engine.current} samples={samples} onAdd={addTrack}
               onClose={() => setAdding(false)} onSession={gotSession} onError={setErr} />
           )}
-          {!doc.tracks.length && !adding && <span className="muted small">Add an instrument to start placing notes on the beat.</span>}
+          {!doc.tracks.length && !adding && <span className="muted small">{writeForMe
+            ? "Pick an instrument: it gets a part that fits the song, and you hear it straight away."
+            : "Add an instrument to start placing notes on the beat."}</span>}
         </div>
+        {writing && <div className="banner info"><span className="spinner" /> {writing}</div>}
+        {aud && !writing && (() => {
+          const t = doc.tracks.find((x) => x.id === aud.tid);
+          if (!t) return null;
+          const roles = rolesFor(INST[t.instrument], t.instrument);
+          const redo = (p: Partial<Audition>) => {
+            const n = { ...aud, ...p };
+            writeFor(t.id, t.instrument, n.role, n.feel, n.seed, false, playing ? Math.max(0, posBeat) : aud.from);
+          };
+          return (
+            <div className="ed-aud">
+              <div className="row">
+                <span className="dot" style={{ background: colors[t.id] }} />
+                <strong>{t.name}</strong>
+                <span className="muted small">{ROLES.find((r) => r.v === aud.role)?.hint} (fitted to the beat's own chords and parts)</span>
+              </div>
+              <div className="row">
+                <button className="btn small primary" onClick={() => (playing ? stop() : play(Math.max(0, doc.offset + aud.from * spb)))}>
+                  {playing ? "■ Stop" : "▶ Hear it in the song"}</button>
+                <button className="btn small ghost" onClick={() => play(0)}>From the start</button>
+                <span className="ed-sep" />
+                <div className="seg">
+                  {ROLES.filter((r) => roles.includes(r.v)).map((r) => (
+                    <button key={r.v} className={aud.role === r.v ? "on" : ""} title={r.hint} onClick={() => redo({ role: r.v })}>{r.label}</button>
+                  ))}
+                </div>
+                <div className="seg">
+                  {(["simple", "normal", "busy"] as Feel[]).map((f) => (
+                    <button key={f} className={aud.feel === f ? "on" : ""} onClick={() => redo({ feel: f })}>
+                      {f === "simple" ? "Simpler" : f === "busy" ? "Busier" : "Normal"}</button>
+                  ))}
+                </div>
+                <button className="btn small" onClick={() => redo({ seed: Math.floor(Math.random() * 1e9) })} title="Another part, same idea">↻ Try another</button>
+                <span className="ed-sep" />
+                <button className="btn small ghost" onClick={() => setTrack(t.id, (x) => ({ ...x, gain: Math.max(0.05, x.gain * 0.75) }))}>Quieter</button>
+                <button className="btn small ghost" onClick={() => setTrack(t.id, (x) => ({ ...x, gain: Math.min(1.5, x.gain * 1.3) }))}>Louder</button>
+                <span className="ed-sep" />
+                <button className="btn small primary" onClick={() => setAud(null)}>✓ Keep it</button>
+                <button className="btn small ghost" onClick={() => {
+                  stop();
+                  edit((x) => ({ ...x, tracks: x.tracks.filter((y) => y.id !== t.id) }));
+                  setSel(doc.tracks.find((y) => y.id !== t.id)?.id ?? null);
+                  setAud(null);
+                }}>✕ Remove</button>
+              </div>
+              <div className="muted small">You can still change any note below, or press Try another as often as you like.</div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* the selected track */}
@@ -815,6 +920,11 @@ export function EditorPage({ eid, go }: { eid: string; go: (h: string) => void }
                 </>
               )}
               <span style={{ marginLeft: "auto" }} />
+              <button className="btn tiny" title="A whole-song part that follows the beat's chords and parts; you hear it straight away"
+                onClick={() => {
+                  if (track.notes.length && !confirm(`Replace this track's ${track.notes.length} notes with a part written for the whole song? (Undo brings them back.)`)) return;
+                  writeFor(track.id, track.instrument, defaultRole(INST[track.instrument], track.instrument), "normal", Math.floor(Math.random() * 1e9));
+                }}>✨ Write a part for me</button>
               {(!kit || canGroove) && <Fill drums={!!kit} bars={viewBars} onFill={(notes, replace) => setTrack(track.id, (t) => {
                 const a = fillFrom;
                 const b = fillFrom + viewBars * doc.beats_per_bar;
