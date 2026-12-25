@@ -1460,6 +1460,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-24": {
+      "date": "2026-12-24",
+      "status": "published",
+      "run_id": "51751713738",
+      "updated_at": "2026-12-25T08:14:50+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 552.096,
+      "words": 1371,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/nvidia-reportedly-gave-spacex-bigger-185055277.html",
+        "https://finance.yahoo.com/markets/stocks/articles/alphabet-meta-reportedly-suspended-buybacks-002340780.html",
+        "https://finance.yahoo.com/technology/articles/tesla-plans-thousands-jobs-germany-013004664.html",
+        "https://finance.yahoo.com/markets/stocks/articles/imperial-brands-stock-surges-altria-142949241.html",
+        "https://finance.yahoo.com/markets/stocks/articles/bacs-cybersecurity-costs-rise-200m-142700479.html",
+        "https://finance.yahoo.com/healthcare/articles/vktx-gpcr-mbx-stocks-drop-204450851.html",
+        "https://finance.yahoo.com/markets/stocks/articles/rtx-rtx-why-market-taking-201709307.html",
+        "https://finance.yahoo.com/markets/stocks/articles/nucor-54-dividend-streak-sends-003002046.html",
+        "https://finance.yahoo.com/markets/stocks/articles/williams-companies-wmb-closes-momentum-061032696.html",
+        "https://finance.yahoo.com/markets/stocks/articles/vistra-just-gained-14-week-121727303.html",
+        "https://finance.yahoo.com/real-estate/articles/macerich-acquires-westland-mall-125m-124300583.html"
+      ],
+      "produced_at": "2026-12-25T08:14:26+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "cjFmS1eSILs",
+        "url": "https://youtu.be/cjFmS1eSILs",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "24 Dec 2026: S&P 500 Caps Week Up 2.93% on Santa Claus Rally",
+        "description": "The S&P 500 advanced 0.79% on Thursday to close at 740.23, capping a 2.93% weekly gain driven by a Santa Claus rally, easing trade tensions, and massive AI infrastructure spending. Major corporate developments included Altria and Japan Tobacco's $40 billion bid for Imperial Brands, Micron's stake in Wolfspeed, and Amazon's nuclear power deals.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:11 Market Overview\n00:51 Information Technology: Nvidia Corporation\n01:28 Communication Services: Alphabet Inc.\n02:12 Consumer Discretionary: Tesla, Inc.\n02:51 Consumer Staples: Imperial Brands PLC\n03:35 Financials: Bank of America Corporation\n04:10 Health Care: AbbVie Inc.\n04:51 Industrials: RTX Corporation\n05:31 Materials: Nucor Corporation\n06:03 Energy: The Williams Companies, Inc.\n06:45 Utilities: Vistra Corp.\n07:24 Real Estate: The Macerich Company\n07:59 Geopolitical Intelligence\n08:39 The Takeaway\n\nSources\n• Information Technology: Nvidia Corporation (NVDA): Nvidia Gives SpaceX Large Rebates and Faces High Projected Chip Purchases [TIKR, 2026-12-24] https://finance.yahoo.com/markets/stocks/articles/nvidia-reportedly-gave-spacex-bigger-185055277.html\n• Communication Services: Alphabet Inc. (GOOGL): Alphabet and Meta Suspend Share Buybacks to Fund AI Infrastructure [TIKR, 2026-12-25] https://finance.yahoo.com/markets/stocks/articles/alphabet-meta-reportedly-suspended-buybacks-002340780.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): Tesla Plans Thousands of New Jobs at Giga Berlin for Cybercab Production [Benzinga, 2026-12-25] https://finance.yahoo.com/technology/articles/tesla-plans-thousands-jobs-germany-013004664.html\n• Consumer Staples: Imperial Brands PLC (IMB.L): Altria and Japan Tobacco Submit $40 Billion Final Bid for Imperial Brands [Investing.com, 2026-12-23] https://finance.yahoo.com/markets/stocks/articles/imperial-brands-stock-surges-altria-142949241.html\n• Financials: Bank of America Corporation (BAC): Bank of America Faces $200M Cybersecurity Cost Increase [Zacks, 2026-12-24] https://finance.yahoo.com/markets/stocks/articles/bacs-cybersecurity-costs-rise-200m-142700479.html\n• Health Care: AbbVie Inc. (ABBV): AbbVie Licenses RAY1225 Obesity Drug from Raynovent, Cooling Takeover Speculation for Viking [Stocktwits, 2026-12-24] https://finance.yahoo.com/healthcare/articles/vktx-gpcr-mbx-stocks-drop-204450851.html\n• Industrials: RTX Corporation (RTX): RTX Secures $1.9B Contract for Patriot Missile Systems to Germany [Simply Wall St., 2026-12-24] https://finance.yahoo.com/markets/stocks/articles/rtx-rtx-why-market-taking-201709307.html\n• Materials: Nucor Corporation (NUE): Nucor Extends Dividend Streak and Reports Strong Buybacks [Barchart, 2026-12-23] https://finance.yahoo.com/markets/stocks/articles/nucor-54-dividend-streak-sends-003002046.html\n• Energy: The Williams Companies, Inc. (WMB): Williams Companies closes $5.5 billion Momentum Midstream acquisition [Simply Wall St., 2026-12-24] https://finance.yahoo.com/markets/stocks/articles/williams-companies-wmb-closes-momentum-061032696.html\n• Utilities: Vistra Corp. (VST): Amazon Signs 20-Year Nuclear Power Agreement with Vistra [TIKR, 2026-12-24] https://finance.yahoo.com/markets/stocks/articles/vistra-just-gained-14-week-121727303.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-24",
+        "date": "2026-12-24",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-24/market-brief-daily-2026-12-24.mp3",
+        "mp3_bytes": 8970398,
+        "duration": 552
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
