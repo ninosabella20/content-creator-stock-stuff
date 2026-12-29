@@ -57,3 +57,15 @@ def test_notebook_carries_the_scorer():
     i = src.index("SCORE_SRC = ")
     exec(src[i:src.index("\n", i)], ns)
     assert "def score(" in ns["SCORE_SRC"] and "acestep-v15-xl-turbo" in src and "PROGRESS" in src
+
+
+@pytest.mark.parametrize("kind", ["trap", "house", "boombap"])
+def test_a_song_with_sections_beats_one_loop(kind):
+    """A take that loops one 8-bar idea for two minutes loses to a song whose parts change."""
+    x, bpm = mtb.song(kind, 120, seed=2)
+    x = x / np.abs(x).max() * 0.8
+    bar = int(4 * 60 / bpm * SR)
+    loop = np.tile(x[5 * bar:13 * bar], (len(x) // (8 * bar) + 1, 1))[:len(x)]
+    song, looped = bq.score(x, SR, bpm), bq.score(loop, SR, bpm)
+    assert looped["parts"]["structure"] < 0.1 < song["parts"]["structure"]
+    assert looped["score"] < song["score"] - 5

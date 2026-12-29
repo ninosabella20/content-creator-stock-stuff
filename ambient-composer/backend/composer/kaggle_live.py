@@ -276,7 +276,8 @@ for line in sys.stdin:
         # so the batch doesn't come back as the same song several times
         beats, err = [], None
         for i, it in enumerate(plan[:want]):
-            cap = (job["caption"].rstrip(".") + ". " + it["hint"] + ".")[:512] if it.get("hint") else job["caption"]
+            extra = ". ".join(x.rstrip(".") for x in (it.get("hook"), it.get("hint")) if x)
+            cap = (job["caption"].rstrip(".") + ". " + extra + ".")[:512] if extra else job["caption"]
             p1 = GenerationParams(**{**params.__dict__, "caption": cap,
                                      "lyrics": it.get("lyrics") or "[Instrumental]",
                                      "lm_temperature": float(it.get("lm_temperature", 0.85)),

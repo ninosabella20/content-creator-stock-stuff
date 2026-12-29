@@ -150,17 +150,27 @@ def test_song_form_gives_sections_that_fit_the_genre_and_length():
     """The lyrics field carries the song's sections as tags (how Suno and ACE-Step steer an instrumental)."""
     import re
     trap = beats.song_form({"genres": ["Trap"], "duration": 180})
-    names = re.findall(r"\[([^\]-]+?) -", trap)
-    assert names[0] == "Intro" and names[-1] == "Outro" and "Hook" in names and "Breakdown" in names
-    club = beats.song_form({"genres": ["House"], "duration": 180})
-    assert "[Drop - full energy]" in club and "[Build" in club
+    names = re.findall(r"\[(.+?) - ", trap)
+    # a real song: the hook comes back, verses differ, a bridge, an intro and an outro
+    assert names[0] == "Intro" and names[-1] == "Outro" and names.count("Hook") >= 3 and "Bridge" in names
+    assert "Verse 1" in names and "Verse 2" in names
+    assert "bell melody hook" in trap  # the genre's own hook instrument by default
+    band = re.findall(r"\[(.+?) - ", beats.song_form({"genres": ["Alt rock"], "duration": 210}))
+    assert band.index("Verse 1") < band.index("Pre-Chorus") < band.index("Chorus") < band.index("Bridge") < band.index("Final Chorus")
+    club = beats.song_form({"genres": ["House"], "duration": 180}, hook="vocal chop")
+    assert "[Drop - vocal chop hook, full energy]" in club and "[Build" in club
     long_ = beats.song_form({"genres": ["House"], "duration": 420})
     assert long_.count("[Drop") > club.count("[Drop")
-    # an arrangement changes the matching sections, and "Hook+" only the last hook
+    lt = re.findall(r"\[(.+?) - ", beats.song_form({"genres": ["Trap"], "duration": 420}))
+    assert lt.count("Verse 3") == 1 and lt.count("Verse 1") == 1  # numbered in order
+    # an arrangement changes the matching sections (every verse), and "Hook+" only the last hook
     arr = next(a for a in beats.ARRANGEMENTS if "Hook+" in a["tags"])
+    t = beats.song_form({"genres": ["Trap"], "duration": 180}, arr, "piano")
+    assert t.startswith("[Intro - full beat, piano]") and t.count("big return") == 1
+    assert t.split("\n\n")[-2] == "[Hook - piano hook, big return]"
+    arr = next(a for a in beats.ARRANGEMENTS if a["tags"].get("Verse") == "minimal, heavy bass")
     t = beats.song_form({"genres": ["Trap"], "duration": 180}, arr)
-    assert t.startswith("[Intro - full beat]") and t.count("big return") == 1
-    assert t.split("\n\n")[-2] == "[Hook - big return]"
+    assert "[Verse 1 - minimal, heavy bass]" in t and "[Verse 2 - minimal, heavy bass]" in t
 
 
 def test_takes_setting_and_job(data_dir):

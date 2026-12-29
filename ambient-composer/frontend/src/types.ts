@@ -321,6 +321,7 @@ export interface BeatVersion {
   engine: string;
   used_reference?: boolean;
   arrangement?: string | null;
+  hook?: string | null;
   score?: number | null;
   takes?: number[] | null;
   master?: { gain_db: number; lufs: number; top_cut_db: number } | null;

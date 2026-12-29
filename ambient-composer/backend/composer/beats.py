@@ -40,7 +40,7 @@ def _sleep(seconds: float) -> None:  # separate so tests can skip the polling de
 def _now() -> float:  # separate so tests can simulate a long wait
     return time.time()
 
-GENRES = ["Hip hop", "Trap", "Lo-fi", "R&B", "Pop", "Drill", "Afrobeats", "Reggaeton", "House", "Techno",
+GENRES = ["Hip hop", "Trap", "Melodic rap", "Lo-fi", "R&B", "Pop", "Indie pop", "Pop rock", "Alt rock", "Drill", "Afrobeats", "Reggaeton", "House", "Techno",
           "Drum and bass", "Synthwave", "Funk", "Soul", "Jazz", "Rock", "Cinematic", "Ambient"]
 MOODS = ["Chill", "Dark", "Happy", "Energetic", "Sad", "Dreamy", "Aggressive", "Romantic", "Epic", "Mysterious",
          "Uplifting", "Nostalgic"]
@@ -225,31 +225,65 @@ def set_spec(bid: str, spec: dict) -> dict:
 # The sound of each genre, in the words the model learned from (instrument + production tags). Suno and
 # ACE-Step both respond best to short, specific tags: the instruments and their timbre, then the
 # production ("punchy", "warm", "polished"), not long sentences or negations.
-PALETTES = {
-    "hip hop": ("boom bap drums, deep bass, soulful sampled keys", "punchy drums, warm analog mix"),
-    "trap": ("hard-hitting 808 bass, crisp rolling hi-hats, snappy snares", "dark atmospheric pads, polished modern mix"),
-    "lo-fi": ("dusty drums, warm Rhodes keys, vinyl crackle", "tape saturation, mellow warm mix"),
-    "r&b": ("smooth electric piano, deep sub bass, crisp finger snaps", "lush silky chords, polished modern mix"),
-    "pop": ("bright synths, punchy drums, catchy hook melody", "radio-ready polished mix, wide stereo"),
-    "drill": ("sliding 808 bass, syncopated hi-hats, dark piano", "gritty cinematic strings, hard punchy mix"),
-    "afrobeats": ("bouncy log drums, shakers and congas, plucked guitar", "sunny percussion, warm groovy mix"),
-    "reggaeton": ("dembow rhythm, deep bass, Latin percussion", "punchy club mix"),
-    "house": ("four-on-the-floor kick, rolling bassline, offbeat open hi-hats", "warm club mix, wide stereo"),
-    "techno": ("driving kick, hypnotic synth sequence, industrial percussion", "dark warehouse atmosphere, tight punchy mix"),
-    "drum and bass": ("fast breakbeat drums, deep reese bass, atmospheric pads", "energetic crisp mix"),
-    "synthwave": ("retro analog synths, gated reverb drums, pulsing bass arpeggio", "80s neon atmosphere, lush wide mix"),
-    "funk": ("slap bass, tight funky drums, wah guitar", "live band groove, warm analog mix"),
-    "soul": ("warm organ, live drums, soulful horns", "vintage analog warmth"),
-    "jazz": ("upright bass, brushed drums, jazz piano", "intimate live room sound"),
-    "rock": ("electric guitars, live drums, driving bass", "energetic band sound, punchy mix"),
-    "cinematic": ("orchestral strings, epic percussion, brass", "wide cinematic soundstage, polished film score mix"),
-    "ambient": ("evolving synth pads, soft textures, gentle piano", "spacious reverb, airy wide mix"),
+PALETTES = {  # genre: (its instruments, its production, instruments that can carry the hook)
+    "hip hop": ("boom bap drums, deep bass, soulful sampled keys", "punchy drums, warm analog mix",
+                ["soulful piano", "chopped soul sample", "jazzy guitar"]),
+    "trap": ("hard-hitting 808 bass, crisp rolling hi-hats, snappy snares", "dark atmospheric pads, polished modern mix",
+             ["bell melody", "dark piano", "flute melody", "plucked synth"]),
+    "melodic rap": ("melodic guitar loop, punchy 808, crisp hi-hats", "emotional atmospheric pads, polished modern mix",
+                    ["clean electric guitar", "emotional piano", "airy synth lead"]),
+    "lo-fi": ("dusty drums, warm Rhodes keys, vinyl crackle", "tape saturation, mellow warm mix",
+              ["Rhodes keys", "muted jazz guitar", "soft flute"]),
+    "r&b": ("smooth electric piano, deep sub bass, crisp finger snaps", "lush silky chords, polished modern mix",
+            ["electric piano", "silky synth lead", "clean guitar"]),
+    "pop": ("bright synths, punchy drums, deep bass", "radio-ready polished mix, wide stereo",
+            ["bright synth lead", "plucked synth", "piano", "clean guitar"]),
+    "indie pop": ("jangly clean guitars, live drums, warm synth pads", "dreamy polished mix, wide stereo",
+                  ["shimmering guitar", "warm synth lead", "glockenspiel"]),
+    "pop rock": ("strummed acoustic and electric guitars, live drums, driving bass", "big polished radio mix",
+                 ["electric guitar riff", "acoustic guitar", "piano"]),
+    "alt rock": ("crunchy electric guitars, live rock drums, driving bass", "90s alternative rock production, punchy mix",
+                 ["electric guitar riff", "clean guitar arpeggio", "distorted guitar lead"]),
+    "drill": ("sliding 808 bass, syncopated hi-hats, dark piano", "gritty cinematic strings, hard punchy mix",
+              ["dark piano", "eerie strings", "choir"]),
+    "afrobeats": ("bouncy log drums, shakers and congas, plucked guitar", "sunny percussion, warm groovy mix",
+                  ["plucked guitar", "marimba", "saxophone"]),
+    "reggaeton": ("dembow rhythm, deep bass, Latin percussion", "punchy club mix",
+                  ["plucked synth", "Spanish guitar", "brass stabs"]),
+    "house": ("four-on-the-floor kick, rolling bassline, offbeat open hi-hats", "warm club mix, wide stereo",
+              ["piano stabs", "vocal chop", "synth lead"]),
+    "techno": ("driving kick, hypnotic synth sequence, industrial percussion", "dark warehouse atmosphere, tight punchy mix",
+               ["acid synth", "hypnotic synth lead"]),
+    "drum and bass": ("fast breakbeat drums, deep reese bass, atmospheric pads", "energetic crisp mix",
+                      ["synth lead", "piano"]),
+    "synthwave": ("retro analog synths, gated reverb drums, pulsing bass arpeggio", "80s neon atmosphere, lush wide mix",
+                  ["retro synth lead", "analog brass synth"]),
+    "funk": ("slap bass, tight funky drums, wah guitar", "live band groove, warm analog mix",
+             ["horn section", "wah guitar riff", "clavinet"]),
+    "soul": ("warm organ, live drums, soulful horns", "vintage analog warmth", ["horn section", "organ", "electric piano"]),
+    "jazz": ("upright bass, brushed drums, jazz piano", "intimate live room sound", ["saxophone", "jazz piano", "trumpet"]),
+    "rock": ("electric guitars, live drums, driving bass", "energetic band sound, punchy mix",
+             ["electric guitar riff", "guitar solo"]),
+    "cinematic": ("orchestral strings, epic percussion, brass", "wide cinematic soundstage, polished film score mix",
+                  ["soaring strings", "french horn", "piano"]),
+    "ambient": ("evolving synth pads, soft textures, gentle piano", "spacious reverb, airy wide mix",
+                ["gentle piano", "soft synth lead"]),
 }
-DEFAULT_PALETTE = ("punchy drums, deep bass, catchy lead melody", "polished modern mix")
+DEFAULT_PALETTE = ("punchy drums, deep bass, catchy lead melody", "polished modern mix", ["synth lead", "piano"])
 
 
-def _palette(genre: str) -> tuple[str, str]:
+def _palette(genre: str) -> tuple:
     return PALETTES.get(genre.strip().lower(), DEFAULT_PALETTE)
+
+
+# What makes a production sound finished rather than a loop: told to the model for every song
+# (both Suno's and ACE-Step's guides say repeating an idea reinforces it).
+ARRANGING = {
+    "beat": "dynamic arrangement, catchy signature hook, verses and hooks that clearly change, drum fills, risers and ear candy",
+    "band": "dynamic arrangement, catchy signature hook, quiet verses and big choruses, drum fills and builds into the chorus",
+    "club": "dynamic arrangement, catchy signature hook, tension-building risers, big drops, ear candy",
+    "score": "dynamic arrangement, memorable main theme, builds to a climax",
+}
 
 
 def build_caption(spec: dict, feedback: list[dict], ref_caption: str = "") -> str:
@@ -265,7 +299,7 @@ def build_caption(spec: dict, feedback: list[dict], ref_caption: str = "") -> st
     if spec.get("instruments"):
         tags.append(spec["instruments"].strip().rstrip("."))
     tags.append(sounds[0][1])
-    parts = [", ".join(t.strip() for t in tags if t.strip())]
+    parts = [", ".join(t.strip() for t in tags if t.strip()), ARRANGING[_family(spec)]]
     if spec.get("description"):
         parts.append(spec["description"])
     notes = [f["text"] for f in feedback[-4:] if f.get("text")]
@@ -281,25 +315,30 @@ def build_caption(spec: dict, feedback: list[dict], ref_caption: str = "") -> st
 
 
 # Song forms: the order of sections the model is asked to play (sent in the lyrics field as tags, which
-# is how both Suno and ACE-Step steer an instrumental through intro, hooks, breakdowns and an ending).
+# is how both Suno and ACE-Step steer an instrumental). Real songs, not loops: a quieter verse, a build, a
+# big chorus with the signature hook that keeps coming back, a stripped bridge and a bigger last chorus.
+# "{hook}" is the version's hook instrument.
 FAMILIES = {
-    "beat": ["Hip hop", "Trap", "Lo-fi", "R&B", "Drill", "Afrobeats", "Reggaeton"],
+    "beat": ["Hip hop", "Trap", "Melodic rap", "Lo-fi", "R&B", "Drill", "Afrobeats", "Reggaeton"],
     "club": ["House", "Techno", "Drum and bass", "Synthwave"],
-    "band": ["Pop", "Funk", "Soul", "Rock"],
+    "band": ["Pop", "Indie pop", "Pop rock", "Alt rock", "Funk", "Soul", "Rock"],
     "score": ["Cinematic", "Ambient", "Jazz"],
 }
-FORMS = {  # (section, default direction); the middle pair repeats for longer songs
-    "beat": [("Intro", "atmospheric"), ("Main Groove", "full beat"), ("Hook", "lead melody"),
-             ("Main Groove", "full beat"), ("Hook", "lead melody"), ("Breakdown", "drums drop out"),
-             ("Hook", "full energy"), ("Outro", "fade out")],
-    "club": [("Intro", "drums and bass"), ("Build", "rising energy"), ("Drop", "full energy"),
-             ("Breakdown", "pads and melody"), ("Build", "rising energy"), ("Drop", "full energy"),
-             ("Outro", "drums and bass, fade out")],
-    "band": [("Intro", "soft"), ("Main Theme", "groove"), ("Hook", "lead melody"), ("Main Theme", "groove"),
-             ("Hook", "lead melody"), ("Bridge", "new chords"), ("Hook", "full energy"), ("Outro", "fade out")],
-    "score": [("Intro", "ambient"), ("Main Theme", "melody"), ("Development", "building"),
-              ("Climax", "powerful"), ("Main Theme", "melody"), ("Outro", "fade out")],
+FORMS = {  # (section, direction); REPEAT is the stretch played again in longer songs
+    "beat": [("Intro", "filtered {hook}"), ("Hook", "{hook} hook, full beat"), ("Verse 1", "stripped back, drums and bass"),
+             ("Hook", "{hook} hook, full beat"), ("Verse 2", "new drum pattern, counter-melody"),
+             ("Bridge", "half-time breakdown"), ("Hook", "{hook} hook, biggest, extra layers"), ("Outro", "{hook} alone, fade out")],
+    "band": [("Intro", "{hook}"), ("Verse 1", "soft, light drums"), ("Pre-Chorus", "build, riser"),
+             ("Chorus", "{hook} hook, full band"), ("Verse 2", "fuller groove"), ("Pre-Chorus", "build, riser"),
+             ("Chorus", "{hook} hook, full band"), ("Bridge", "stripped back, new chords"),
+             ("Final Chorus", "{hook} hook, biggest"), ("Outro", "{hook}, fade out")],
+    "club": [("Intro", "drums and bass"), ("Build", "riser, snare roll"), ("Drop", "{hook} hook, full energy"),
+             ("Breakdown", "pads, {hook} alone"), ("Build", "riser, snare roll"), ("Drop", "{hook} hook, biggest"),
+             ("Outro", "drums, fade out")],
+    "score": [("Intro", "ambient"), ("Main Theme", "{hook}"), ("Development", "building"),
+              ("Climax", "{hook}, powerful"), ("Main Theme", "{hook}, softer"), ("Outro", "fade out")],
 }
+REPEAT = {"beat": (3, 5), "band": (4, 7), "club": (1, 3), "score": (2, 4)}  # [from, to) of FORMS
 
 
 def _family(spec: dict) -> str:
@@ -310,24 +349,39 @@ def _family(spec: dict) -> str:
     return "beat"
 
 
-def song_form(spec: dict, arrangement: dict | None = None) -> str:
-    """Section tags for the lyrics field, e.g. "[Intro - atmospheric]\n\n[Hook - lead melody]..."."""
+def _base(name: str) -> str:
+    """ "Verse 2" -> "Verse", "Final Chorus" -> "Chorus": arrangement directions apply to every one."""
+    return re.sub(r"\s+\d+$", "", name.replace("Final ", ""))
+
+
+def song_form(spec: dict, arrangement: dict | None = None, hook: str | None = None) -> str:
+    """Section tags for the lyrics field, e.g. "[Intro - filtered piano]\n\n[Verse 1 - ...]..."."""
     fam = _family(spec)
     form = list(FORMS[fam])
     seconds = clamp_length(spec.get("duration"))
-    # roughly one section per 25-30 s: longer songs repeat the middle (main part + hook) once more
-    extra = min(2, max(0, int(round((seconds - 200) / 60))))
+    # longer songs play the verse-and-chorus stretch again before the bridge / ending
+    extra = min(2, max(0, int(round((seconds - 200) / 90))))
+    a, b = REPEAT[fam]
     for _ in range(extra):
-        form[3:3] = form[1:3]
+        form[b:b] = form[a:b]
+    verse = 0
+    for i, (name, how) in enumerate(form):  # Verse 1, Verse 2, Verse 3... in order
+        if name.startswith("Verse"):
+            verse += 1
+            form[i] = (f"Verse {verse}", how)
+    hook = hook or _palette((spec.get("genres") or ["modern"])[0])[2][0]
     over = (arrangement or {}).get("tags") or {}
-    last = {name: i for i, (name, _) in enumerate(form)}
+    last = {}
+    for i, (name, _) in enumerate(form):
+        last[_base(name)] = i
     lines = []
     for i, (name, how) in enumerate(form):
-        if i == last[name] and name + "+" in over:  # "Hook+": only the last time that section comes
-            how = over[name + "+"]
-        else:
-            how = over.get(name, how)
-        lines.append(f"[{name} - {how}]")
+        key = _base(name)
+        if i == last[key] and key + "+" in over:  # "Hook+": only the last time that section comes
+            how = over[key + "+"]
+        elif key in over:
+            how = over[key]
+        lines.append(f"[{name} - {how.replace('{hook}', hook)}]")
     return "\n\n".join(lines)
 
 
@@ -724,27 +778,27 @@ def _await_live(bid: str, job_id: str, dl: Path, progress, busy_msg: str, limit_
 # (same prompt + same tempo/key makes the turbo model land on near-identical takes). Drawn at random
 # for every build, so a regenerate also explores new ground.
 ARRANGEMENTS = [  # the direction shown to the user, plus how it changes the song's sections
-    {"hint": "Sparse intro that builds layer by layer into a full drop",
-     "tags": {"Intro": "sparse, building", "Build": "layer by layer", "Drop": "full energy"}},
-    {"hint": "Drum-led groove up front, melody enters later",
-     "tags": {"Intro": "drums only", "Main Groove": "drums and bass", "Main Theme": "drums and bass"}},
-    {"hint": "Melodic lead carries the track, lighter drums",
-     "tags": {"Hook": "lead melody, light drums", "Main Groove": "melodic, light drums"}},
-    {"hint": "Bass-heavy and minimal, lots of space",
-     "tags": {"Main Groove": "minimal, heavy bass", "Hook": "minimal, heavy bass"}},
-    {"hint": "Chord-driven with a catchy repeating hook", "tags": {"Hook": "catchy repeating hook"}},
+    {"hint": "Sparse intro that builds layer by layer into a full chorus",
+     "tags": {"Intro": "sparse, building", "Build": "layer by layer", "Verse": "sparse, building"}},
+    {"hint": "Drum-led groove up front, the hook enters later",
+     "tags": {"Intro": "drums only", "Verse": "drums and bass, groove"}},
+    {"hint": "The hook melody carries the track, lighter drums",
+     "tags": {"Verse": "melodic, light drums", "Intro": "{hook} melody"}},
+    {"hint": "Bass-heavy and minimal verses, lots of space", "tags": {"Verse": "minimal, heavy bass"}},
+    {"hint": "Chord-driven with a catchy repeating hook", "tags": {"Verse": "chords and groove"}},
     {"hint": "Half-time feel in the middle section, then back to full energy",
-     "tags": {"Breakdown": "half-time", "Bridge": "half-time", "Development": "half-time"}},
+     "tags": {"Breakdown": "half-time", "Bridge": "half-time, stripped back", "Development": "half-time"}},
     {"hint": "Bright and bouncy arrangement with syncopated percussion",
-     "tags": {"Main Groove": "bouncy, syncopated percussion", "Main Theme": "bouncy"}},
+     "tags": {"Verse": "bouncy, syncopated percussion", "Main Theme": "bouncy"}},
     {"hint": "Dark, moody arrangement with a slow-burning build",
-     "tags": {"Intro": "dark, slow build", "Build": "slow-burning"}},
+     "tags": {"Intro": "dark, slow build", "Build": "slow-burning riser", "Pre-Chorus": "slow-burning build"}},
     {"hint": "Starts with the full beat, breakdown in the middle, big return",
-     "tags": {"Intro": "full beat", "Breakdown": "stripped back", "Hook+": "big return"}},
-    {"hint": "Call-and-response between two lead instruments", "tags": {"Hook": "call and response"}},
-    {"hint": "Warm, laid-back pocket with swung hi-hats", "tags": {"Main Groove": "laid-back, swung hi-hats"}},
+     "tags": {"Intro": "full beat, {hook}", "Bridge": "breakdown, stripped back", "Breakdown": "stripped back",
+              "Hook+": "{hook} hook, big return", "Chorus+": "{hook} hook, big return", "Drop+": "{hook} hook, big return"}},
+    {"hint": "Call-and-response between two lead instruments", "tags": {"Verse": "call and response"}},
+    {"hint": "Warm, laid-back pocket with swung hi-hats", "tags": {"Verse": "laid-back, swung hi-hats"}},
     {"hint": "Punchy, tight arrangement with short stabs and fills",
-     "tags": {"Main Groove": "tight, punchy stabs", "Hook": "punchy, drum fills"}},
+     "tags": {"Verse": "tight, punchy stabs", "Pre-Chorus": "drum fills, build"}},
 ]
 LM_TEMPS = [0.9, 1.05, 0.95, 1.1]  # the song-planning model's creativity, a little different per version
 
@@ -769,8 +823,15 @@ def _prepare_job(bid: str) -> tuple[dict, Path | None]:
     ref = _path(bid) / "reference.mp3"
     use_ref = bool(spec.get("use_reference_audio") and ref.exists())
     job["plan"] = _variation_plan(int(job["variations"]), use_ref)
-    for it in job["plan"]:
-        it["lyrics"] = song_form(spec, it)
+    # each version gets its own signature hook instrument (the user's own instruments come first)
+    genres = [g for g in spec.get("genres") or [] if g.strip()] or ["modern"]
+    hooks = [h.strip() for h in re.split(r"[,;/]| and ", spec.get("instruments") or "") if h.strip()][:2]
+    hooks += [h for g in genres[:2] for h in _palette(g)[2] if h not in hooks]
+    off = random.randrange(len(hooks)) if len(hooks) > 1 and not spec.get("instruments") else 0
+    for i, it in enumerate(job["plan"]):
+        it["hook_instrument"] = hooks[(off + i) % len(hooks)]
+        it["hook"] = f"Memorable signature {it['hook_instrument']} hook that returns in every chorus"
+        it["lyrics"] = song_form(spec, it, it["hook_instrument"])
     _set_job_state(bid, job_id, caption=caption)
     return job, (ref if use_ref else None)
 
@@ -868,7 +929,7 @@ def _import_versions(bid: str, job: dict, res: dict, dl: Path) -> list[str]:
         k = int(m.group(1)) - 1 if m else len(new)
         item = plan[k] if 0 <= k < len(plan) else {}
         new.append({"id": vid, "created": time.time(), "job_id": job["job_id"], "caption": job["caption"],
-                    "arrangement": item.get("hint"),
+                    "arrangement": item.get("hint"), "hook": item.get("hook_instrument"),
                     "seed": b.get("seed"), "bpm": bpm or job.get("bpm"), "key": b.get("keyscale") or job.get("key"),
                     "duration": round(len(x) / audio_io.SR, 2), "liked": False, "feedback": None,
                     "engine": f"ACE-Step 1.5 {b.get('model') or res.get('model') or 'turbo'} on {_host()}",

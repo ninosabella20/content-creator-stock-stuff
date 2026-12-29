@@ -54,11 +54,20 @@ has no free API or free release rights, so its known practices are built in on t
   bass, crisp rolling hi-hats, snappy snares*), mood, your instruments and words, then the production
   (*polished modern mix*, *warm analog mix*...). Tempo and key go as their own settings, and the old
   "No vocals" text is gone, since mentioning vocals at all nudges the model towards them.
-* **Song sections.** Each version gets a song form in the lyrics field, which is how Suno and
-  ACE-Step steer an instrumental: e.g. `[Intro - atmospheric] [Main Groove - full beat] [Hook - lead
-  melody] ... [Breakdown - drums drop out] [Hook - full energy] [Outro - fade out]`. There are forms for
-  beats, club music (build/drop), band styles and film/ambient/jazz, longer songs repeat the middle, and
-  each version's arrangement direction changes the matching sections.
+* **A real song form, with a hook.** Each version gets a song form in the lyrics field, which is how Suno
+  and ACE-Step steer an instrumental. Beats get `[Intro - filtered bell melody] [Hook - bell melody hook,
+  full beat] [Verse 1 - stripped back, drums and bass] [Hook] [Verse 2 - new drum pattern,
+  counter-melody] [Bridge - half-time breakdown] [Hook - biggest, extra layers] [Outro]`. Pop and rock
+  styles get verse, pre-chorus (a build), chorus, a stripped bridge and a bigger final chorus. Club styles
+  get build and drop, film styles a theme and a climax. Longer songs play the verse-and-chorus stretch
+  again before the bridge.
+* **A signature hook for every version.** Each version picks one instrument to carry a memorable hook
+  that comes back in every chorus: the instruments you typed come first, otherwise the genre's own
+  (e.g. bell melody, dark piano or plucked synth for trap; clean guitar or airy synth for melodic rap;
+  an electric guitar riff for alt rock). Versions get different hook instruments, and each version card
+  shows its hook. Every caption also asks for a dynamic arrangement, sections that clearly change, drum
+  fills, risers and ear candy. New genres: *Melodic rap*, *Indie pop*, *Pop rock*, *Alt rock*.
+* Each version's arrangement direction changes the matching sections (e.g. every verse).
 * **Larger model.** On Kaggle's 16 GB T4 the notebook uses ACE-Step's **XL turbo** model (4 billion
   parameters, "higher audio quality"), with its decoder and the planning model waiting in normal memory
   between uses. If XL doesn't load, runs out of GPU memory or returns broken audio, the session switches
@@ -67,7 +76,8 @@ has no free API or free release rights, so its known practices are built in on t
 * **Best of several takes.** *Takes per version* (1, Best of 2 (default), Best of 3) makes that many takes
   of each version and keeps the one that scores best on clean audio: no dropouts, no clipping or
   squashing, a balanced tone, no steady hiss, a clear groove near the asked tempo, some movement over the
-  song, healthy stereo. The score (0–100) is shown on each version. More takes take longer.
+  song, healthy stereo, and a song structure (sections that clearly change and differ in weight, so a
+  take that loops one idea loses). The score (0–100) is shown on each version. More takes take longer.
 * **Mastering.** Every version is lightly mastered on your Mac: rumble below 28 Hz removed, bass in
   mono below 120 Hz, a gentle top-end ease only when the take is unusually fizzy, then about −12 LUFS
   with a true-peak limiter at −1 dBTP (never more than 5 dB of limiting, so drums stay punchy). The

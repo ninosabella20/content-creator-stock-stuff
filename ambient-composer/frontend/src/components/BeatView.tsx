@@ -423,7 +423,7 @@ function VersionCard({ beat, v, setBeat, go }: { beat: Beat; v: BeatVersion; set
           <div className="muted small">
             {fmtTime(v.duration)}{v.bpm ? ` · ${v.bpm} BPM` : ""}{v.key ? ` · ${v.key}` : ""} · {new Date(v.created * 1000).toLocaleString()}
             {v.score != null ? ` · quality ${Math.round(v.score)}/100${v.takes && v.takes.length > 1 ? ` (best of ${v.takes.length})` : ""}` : ""}
-            {v.used_reference ? " · guided by your reference" : ""}{v.arrangement ? ` · ${v.arrangement.toLowerCase()}` : ""}
+            {v.used_reference ? " · guided by your reference" : ""}{v.hook ? ` · ${v.hook} hook` : ""}{v.arrangement ? ` · ${v.arrangement.toLowerCase()}` : ""}
             {v.feedback ? ` · you said: “${v.feedback}”` : ""}
           </div>
         </div>

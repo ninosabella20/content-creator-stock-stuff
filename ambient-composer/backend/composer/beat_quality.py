@@ -16,6 +16,7 @@ What a take is marked down for, each measured on the whole track:
 * hiss: a steady noise floor in the top octave that never drops between hits
 * a weak groove: no clear repeating pulse (or one far from the asked tempo)
 * no movement (one flat loudness for minutes) or wild jumps in level
+* no song structure: one loop for the whole track instead of parts that change (verse, chorus, bridge...)
 * phase problems between left and right
 """
 from __future__ import annotations
@@ -24,8 +25,8 @@ import numpy as np
 from scipy.signal import resample_poly, stft
 
 ANALYSIS_SR = 22050
-WEIGHTS = {"dropouts": 1.5, "clipping": 2.0, "tone": 2.0, "hiss": 1.0, "groove": 2.0, "movement": 1.0,
-           "stereo": 0.5}
+WEIGHTS = {"dropouts": 1.5, "clipping": 2.0, "tone": 2.0, "hiss": 1.0, "groove": 2.0, "movement": 1.0, "structure": 2.0,
+           "stereo": 1.0}
 
 
 def _mono(x: np.ndarray) -> np.ndarray:
@@ -141,9 +142,45 @@ def score(x: np.ndarray, sr: int, bpm: float | None = None) -> dict:
     else:
         parts["groove"] = 0.0
 
+    parts["structure"] = _structure(P, f, sr2 / 1024, len(m) / sr2)
+
     tot = sum(WEIGHTS[k] * parts[k] for k in WEIGHTS) / sum(WEIGHTS.values())
     return {"score": round(100 * tot, 1), "broken": False, "reason": None,
             "parts": {k: round(v, 3) for k, v in parts.items()}}
+
+
+def _structure(P: np.ndarray, f: np.ndarray, fps: float, seconds: float) -> float:
+    """How song-like the form is: the sound changes clearly every so often (new sections), and the
+    sections differ in weight (quiet verse, big chorus). A loop repeated for minutes scores low."""
+    edges = 40 * 2 ** np.arange(0, 9.5, 0.5)  # half-octave bands, 40 Hz - 9 kHz
+    bands = np.array([P[(f >= lo) & (f < hi)].sum(axis=0) for lo, hi in zip(edges[:-1], edges[1:])])
+    w = max(1, int(round(2 * fps)))  # 2-s windows
+    n = bands.shape[1] // w
+    if n < 16:
+        return 0.5
+    B = _db(bands[:, : n * w].reshape(len(bands), n, w).mean(axis=2)).T  # (windows, bands)
+    loud = B.max(axis=1)
+    F = B - B.mean(axis=1, keepdims=True)  # the spectrum's shape (what plays), apart from level
+    F = np.c_[F, (loud - loud.mean())[:, None]]
+    F = F / (np.linalg.norm(F, axis=1, keepdims=True) + 1e-9)
+    S = F @ F.T
+    L = 4  # 8 s either side
+    K = np.ones((2 * L, 2 * L))
+    K[:L, L:] = K[L:, :L] = -1
+    pad = np.pad(S, L, mode="edge")
+    nov = np.array([(pad[i:i + 2 * L, i:i + 2 * L] * K).sum() / (4 * L * L) for i in range(n)])
+    nov[: L] = nov[-L:] = 0  # the very start and end (fades) don't count
+    peaks = [i for i in range(1, n - 1) if nov[i] >= nov[i - 1] and nov[i] > nov[i + 1] and nov[i] > 0.08]
+    kept: list[int] = []
+    for i in sorted(peaks, key=lambda i: -nov[i]):
+        if all(abs(i - j) >= 4 for j in kept):
+            kept.append(i)
+    want = max(3.0, seconds / 45)  # a section change every ~30-45 s is normal for a song
+    changes = _clamp01(len(kept) / want)
+    lev = np.convolve(loud, np.ones(4) / 4, mode="valid")[2:-2]
+    contrast = float(np.percentile(lev, 90) - np.percentile(lev, 15)) if len(lev) > 8 else 0.0
+    weight = _clamp01((contrast - 1.0) / 4.0)  # 5 dB between the quiet and the big parts scores full
+    return round(0.6 * changes + 0.4 * weight, 3)
 
 
 def best(scores: list[dict]) -> int:

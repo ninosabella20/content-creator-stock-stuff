@@ -310,20 +310,22 @@ the beat sitting on the bar's chord, the melody only in the loud B part, nothing
 **Not verified:** by ear, and on real beats with dense or ambiguous chords (only synthetic songs had
 known answers); bars where the chord changes mid-bar get one chord.
 
-## Beat Maker sound quality (tag prompts, song sections, XL model, best take, mastering)
+## Beat Maker sound quality (tag prompts, song form and hook, XL model, best take, mastering)
 
 Automated: `tests/test_beat_quality.py`. On trap, house and boom-bap test songs the take score ranks the
 clean beat above copies with dropouts, hiss, hard clipping, a 1.2 kHz low-pass, heavy reverb smear and
-flipped phase (each at least 3 points lower; measured margins 5–25). Silent and NaN takes are marked
+flipped phase (each at least 3 points lower; measured margins 5–25), and a copy that loops one
+8-bar idea for two minutes scores 0 on structure and 14–20 points lower overall. Silent and NaN takes are marked
 broken and never win. Mastering lands within 1 LU of −12 LUFS with true peak at or under −1 dBTP, the
 sides below 80 Hz near zero, no top-end cut on a normal take and one on a hissy take. The generated
 notebook compiles and carries the scorer. `tests/test_beats.py`: the caption's tag order, no "BPM" or
 "No vocals" text, song forms per genre family and length, arrangement section changes ("Hook+" only on
-the last hook), the takes setting (1–3, default 2) reaching the job with each version's sections.
+the last hook), the hook instrument in the sections, pop/rock forms in verse → pre-chorus → chorus →
+bridge → final chorus order, numbered verses, the takes setting (1–3, default 2) reaching the job with each version's sections.
 Simulated Kaggle runs (`test_beats.py`, `test_live.py`) import versions through the mastering, keep
 `raw.flac` and score versions locally when the notebook sent no score.
 
-**Not verified:** (1) **by ear**: I can't listen here, so whether the new prompts, sections and
+**Not verified:** (1) **by ear**: I can't listen here, so whether the new prompts, song forms, hooks and
 mastering *sound* better is untested; the scorer's thresholds were set on synthetic beats, not real
 model output. (2) **On Kaggle**: the XL model on a T4 in half precision (fits on paper with offloading,
 per ACE-Step's GPU table it is "marginal" on 16 GB; the automatic fallback to the standard model is
