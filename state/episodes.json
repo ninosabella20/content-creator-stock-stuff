@@ -1562,6 +1562,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-29": {
+      "date": "2026-12-29",
+      "status": "published",
+      "run_id": "52707846643",
+      "updated_at": "2026-12-30T08:12:09+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 614.545,
+      "words": 1404,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/micron-falls-5-softer-memory-211953921.html",
+        "https://finance.yahoo.com/markets/stocks/articles/meta-stock-faces-45-8-200616056.html",
+        "https://finance.yahoo.com/small-business/articles/starbucks-sees-growth-opportunity-6-233052918.html",
+        "https://finance.yahoo.com/markets/stocks/articles/philip-morris-stocks-upside-now-125517544.html",
+        "https://finance.yahoo.com/small-business/articles/visa-destinations-thailand-brings-cardholder-021300849.html",
+        "https://finance.yahoo.com/markets/stocks/articles/moderna-soars-7-appeals-court-165409950.html",
+        "https://finance.yahoo.com/markets/stocks/articles/berkshire-bnsf-could-add-almost-233004829.html",
+        "https://finance.yahoo.com/markets/stocks/articles/stanley-druckenmiller-3-other-big-072040761.html",
+        "https://finance.yahoo.com/markets/stocks/articles/chevron-cvx-stock-may-bargain-042032250.html",
+        "https://finance.yahoo.com/markets/stocks/articles/much-number-worry-ameren-stock-130019091.html",
+        "https://finance.yahoo.com/real-estate/articles/cbre-im-co-ceo-gallistel-190000704.html"
+      ],
+      "produced_at": "2026-12-30T08:12:00+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "pWbN7MpfBME",
+        "url": "https://youtu.be/pWbN7MpfBME",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "29 Dec 2026: S&P 500 Slips 0.31% as Treasury Yields Climb; Energy Leads",
+        "description": "The S&P 500 declined 0.31% on Tuesday, December 29, 2026, pressured by rising Treasury yields and tech sector losses. Energy outperformed amid geopolitical tensions, while global trade and chip policies drew attention.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:17 Market Overview\n01:02 Information Technology: Micron Technology, Inc.\n01:39 Communication Services: Meta Platforms Inc.\n02:14 Consumer Discretionary: Starbucks Corporation\n02:50 Consumer Staples: Philip Morris International Inc.\n03:25 Financials: Visa Inc.\n04:02 Health Care: Moderna, Inc.\n04:50 Industrials: Union Pacific\n05:41 Materials: Barrick Gold Corporation\n06:28 Energy: Chevron Corporation\n07:17 Utilities: Ameren Corporation\n08:10 Real Estate: CBRE Group, Inc.\n08:55 Geopolitical Intelligence\n09:39 The Takeaway\n\nSources\n• Information Technology: Micron Technology, Inc. (MU): Micron shares fall on softer memory pricing outlook and rival's removal from military list [TIKR, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/micron-falls-5-softer-memory-211953921.html\n• Communication Services: Meta Platforms Inc. (META): Meta Faces $45.8 Billion in Legal Penalties, Far Exceeding Reserves [GuruFocus.com, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/meta-stock-faces-45-8-200616056.html\n• Consumer Discretionary: Starbucks Corporation (SBUX): Starbucks Expands Food Category to Drive Growth in Its $6 Billion Food Business [QSR, 2026-12-29] https://finance.yahoo.com/small-business/articles/starbucks-sees-growth-opportunity-6-233052918.html\n• Consumer Staples: Philip Morris International Inc. (PM): Philip Morris International Driven by Smoke-Free Sales Growth [Trefis, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/philip-morris-stocks-upside-now-125517544.html\n• Financials: Visa Inc. (V): Visa Expands Destinations Thailand Program to Chiang Mai [PR Newswire, 2026-12-30] https://finance.yahoo.com/small-business/articles/visa-destinations-thailand-brings-cardholder-021300849.html\n• Health Care: Moderna, Inc. (MRNA): Moderna Avoids $1.3 Billion Patent Payment in Federal Appeals Court Ruling [TIKR, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/moderna-soars-7-appeals-court-165409950.html\n• Industrials: Union Pacific (UNP): Union Pacific Proposes Norfolk Southern Acquisition to Create Coast-to-Coast Rail Network [TIKR, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/berkshire-bnsf-could-add-almost-233004829.html\n• Materials: Barrick Gold Corporation (GOLD): Institutional Investors Buy Barrick and Newmont Despite Gold Price Slump [TIKR, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/stanley-druckenmiller-3-other-big-072040761.html\n• Energy: Chevron Corporation (CVX): Chevron Targets Long-Term Growth with New Iraq and Kazakhstan Projects [Simply Wall St., 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/chevron-cvx-stock-may-bargain-042032250.html\n• Utilities: Ameren Corporation (AEE): Ameren Announces $38.1 Billion Five-Year Capital Expenditure Plan [Trefis, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/much-number-worry-ameren-stock-130019091.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-29",
+        "date": "2026-12-29",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-29/market-brief-daily-2026-12-29.mp3",
+        "mp3_bytes": 9969749,
+        "duration": 615
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
