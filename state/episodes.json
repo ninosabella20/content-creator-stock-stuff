@@ -1613,6 +1613,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-30": {
+      "date": "2026-12-30",
+      "status": "published",
+      "run_id": "52927781739",
+      "updated_at": "2026-12-31T08:13:28+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 452.57,
+      "words": 1275,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/oracle-done-capital-raising-four-215036789.html",
+        "https://finance.yahoo.com/news/snapchat-parent-settles-states-over-140831028.html",
+        "https://finance.yahoo.com/markets/stocks/articles/tesla-tsla-door-handle-safety-231216363.html",
+        "https://finance.yahoo.com/markets/stocks/articles/costco-cost-stock-may-look-220641552.html",
+        "https://finance.yahoo.com/markets/stocks/articles/putting-mastercard-ma-back-spotlight-220708160.html",
+        "https://finance.yahoo.com/healthcare/articles/j-js-costly-baby-powder-224700785.html",
+        "https://finance.yahoo.com/markets/stocks/articles/union-pacific-unp-behind-fresh-180715340.html",
+        "https://finance.yahoo.com/markets/stocks/articles/bill-still-facing-air-products-121539666.html",
+        "https://finance.yahoo.com/energy/articles/exxonmobil-holdings-xom-approves-final-160537386.html",
+        "https://finance.yahoo.com/markets/stocks/articles/dominion-energy-stock-now-growth-154916842.html",
+        "https://finance.yahoo.com/real-estate/articles/sterling-bay-buys-southgate-market-194500159.html"
+      ],
+      "produced_at": "2026-12-31T08:12:05+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "Rum84fWDoBU",
+        "url": "https://youtu.be/Rum84fWDoBU",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "30 Dec 2026: Fed Minutes and Rising Yields Drive S&P 500 Down 0.90…",
+        "description": "The S&P 500 extended weekly losses on Wednesday as hawkish Federal Reserve minutes and rising Treasury yields pressured markets. Across sectors, corporate developments ranged from Oracle's capital raise to Snap's legal settlement.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:13 Market Overview\n00:43 Information Technology: Oracle Corporation\n01:19 Communication Services: Snap Inc.\n01:52 Consumer Discretionary: Tesla, Inc.\n02:28 Consumer Staples: Costco Wholesale Corporation\n02:55 Financials: Mastercard Incorporated\n03:31 Health Care: Johnson & Johnson\n04:04 Industrials: Union Pacific Corporation\n04:31 Materials: Air Products and Chemicals, Inc.\n04:59 Energy: ExxonMobil\n05:27 Utilities: Dominion Energy, Inc.\n05:57 Real Estate: BlackRock, Inc.\n06:27 Geopolitical Intelligence\n06:58 The Takeaway\n\nSources\n• Information Technology: Oracle Corporation (ORCL): Oracle Completes Major Capital Raise to Fund Through Fiscal 2030 [TIKR, 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/oracle-done-capital-raising-four-215036789.html\n• Communication Services: Snap Inc. (SNAP): Snap Reaches $500 Million Settlement Over Teen Addiction Claims [Reuters, 2026-12-30] https://finance.yahoo.com/news/snapchat-parent-settles-states-over-140831028.html\n• Consumer Discretionary: Tesla, Inc. (TSLA): U.S. Regulators Expand Safety Probe Into Tesla Door Handles Across 3.7 Million Vehicles [Simply Wall St., 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/tesla-tsla-door-handle-safety-231216363.html\n• Consumer Staples: Costco Wholesale Corporation (COST): Costco Wholesale Trades Near Record Highs Following Tariff Refund Price Cuts [Simply Wall St., 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/costco-cost-stock-may-look-220641552.html\n• Financials: Mastercard Incorporated (MA): Mastercard Raises Quarterly Dividend and Reports Strong Q3 Revenue Growth [Simply Wall St., 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/putting-mastercard-ma-back-spotlight-220708160.html\n• Health Care: Johnson & Johnson (JNJ): Johnson & Johnson Nears Finalization of Major Baby Powder Settlement [TheStreet, 2026-12-30] https://finance.yahoo.com/healthcare/articles/j-js-costly-baby-powder-224700785.html\n• Industrials: Union Pacific Corporation (UNP): Union Pacific Faces Regulatory Opposition to Proposed $85 Billion Norfolk Southern Merger [Simply Wall St., 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/union-pacific-unp-behind-fresh-180715340.html\n• Materials: Air Products and Chemicals, Inc. (APD): Air Products Faces $2 Billion Legacy Project Spend amid Cash Flow Strain [Trefis, 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/bill-still-facing-air-products-121539666.html\n• Energy: ExxonMobil (XOM): ExxonMobil Approves Final Investment Decision for Papua LNG Project [Simply Wall St., 2026-12-30] https://finance.yahoo.com/energy/articles/exxonmobil-holdings-xom-approves-final-160537386.html\n• Utilities: Dominion Energy, Inc. (D): Dominion Energy Revenue Surges 22% in Strategic Growth Pivot [Trefis, 2026-12-29] https://finance.yahoo.com/markets/stocks/articles/dominion-energy-stock-now-growth-154916842.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-30",
+        "date": "2026-12-30",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-30/market-brief-daily-2026-12-30.mp3",
+        "mp3_bytes": 7378050,
+        "duration": 453
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
