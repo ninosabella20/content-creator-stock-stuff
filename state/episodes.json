@@ -1664,6 +1664,57 @@
         "spotify",
         "youtube"
       ]
+    },
+    "market-brief-daily-2026-12-31": {
+      "date": "2026-12-31",
+      "status": "published",
+      "run_id": "53110271390",
+      "updated_at": "2027-01-01T08:12:27+00:00",
+      "generator": "gemini:gemini-3.5-flash-lite",
+      "flags": [],
+      "voice": "gemini:gemini-2.5-flash-preview-tts:Charon",
+      "duration": 533.095,
+      "words": 1409,
+      "story_urls": [
+        "https://finance.yahoo.com/markets/stocks/articles/sk-hynix-orders-another-7-185123111.html",
+        "https://finance.yahoo.com/technology/articles/verizon-vz-just-made-two-031139505.html",
+        "https://finance.yahoo.com/markets/stocks/articles/corning-glw-undervalued-ai-data-231331540.html",
+        "https://finance.yahoo.com/markets/stocks/articles/pepsico-revive-north-american-beverage-123900275.html",
+        "https://finance.yahoo.com/markets/stocks/articles/hood-stock-headed-first-annual-140628626.html",
+        "https://finance.yahoo.com/markets/stocks/articles/jim-cramer-j-j-aaa-163644829.html",
+        "https://finance.yahoo.com/markets/stocks/articles/achr-stock-alert-wisk-aero-190725857.html",
+        "https://finance.yahoo.com/markets/stocks/articles/vulcan-materials-vmc-declined-despite-163232924.html",
+        "https://finance.yahoo.com/markets/stocks/articles/phillips-66-psx-back-focus-042014691.html",
+        "https://finance.yahoo.com/energy/articles/xcel-energy-signs-ai-data-113739150.html",
+        "https://finance.yahoo.com/real-estate/articles/inovalis-real-estate-investment-trust-173600451.html"
+      ],
+      "produced_at": "2027-01-01T08:12:17+00:00",
+      "failed_stage": null,
+      "error": null,
+      "youtube": {
+        "status": "uploaded",
+        "video_id": "I2Hd3BaKFwc",
+        "url": "https://youtu.be/I2Hd3BaKFwc",
+        "privacy_requested": "public",
+        "privacy_reported": "public",
+        "upload_status": "uploaded",
+        "privacy_verified": "public",
+        "thumbnail": "ok",
+        "captions": "ok"
+      },
+      "podcast": {
+        "title": "31 Dec 2026: S&P 500 Drops 0.85% on Year-End Slump",
+        "description": "The S&P 500 closed out 2026 on Thursday with a late-year slump, dropping 0.85% on the day and 2.27% for the week amid rising oil prices, trade tensions, and geopolitical shocks. This briefing covers sector performances, key corporate developments, and major international trade shifts.\n\n📺 Watch the video version with charts on YouTube: Active Thinker (@activethinker-t5v): https://www.youtube.com/@activethinker-t5v\n\nIn this episode: the market overview, the top story in each of the 11 sectors, and the week's key geopolitical developments.\n\nChapters\n00:00 Intro\n00:12 Market Overview\n00:48 Information Technology: SK Hynix Inc.\n01:22 Communication Services: Verizon Communications Inc.\n02:04 Consumer Discretionary: Corning\n02:40 Consumer Staples: PepsiCo, Inc.\n03:17 Financials: Robinhood Markets, Inc.\n03:57 Health Care: Johnson & Johnson\n04:32 Industrials: Archer Aviation Inc.\n05:10 Materials: Vulcan Materials Company\n05:46 Energy: Phillips 66\n06:26 Utilities: Xcel Energy Inc.\n07:02 Real Estate: Inovalis Real Estate Investment Trust\n07:44 Geopolitical Intelligence\n08:20 The Takeaway\n\nSources\n• Information Technology: SK Hynix Inc. (SKHY): SK Hynix Expands Equipment Orders as Memory Supply Tightens [TIKR, 2026-12-31] https://finance.yahoo.com/markets/stocks/articles/sk-hynix-orders-another-7-185123111.html\n• Communication Services: Verizon Communications Inc. (VZ): Verizon Expands Fiber and Wireless Capacity Through Two Acquisitions [Simply Wall St., 2026-12-31] https://finance.yahoo.com/technology/articles/verizon-vz-just-made-two-031139505.html\n• Consumer Discretionary: Corning (GLW): Corning Secures $6B Multi-Year Optical Connectivity Agreements with Meta and Amazon [Simply Wall St., 2026-12-31] https://finance.yahoo.com/markets/stocks/articles/corning-glw-undervalued-ai-data-231331540.html\n• Consumer Staples: PepsiCo, Inc. (PEP): PepsiCo Targets Hydration and Energy Growth to Offset North American Beverage Volume Declines [Zacks, 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/pepsico-revive-north-american-beverage-123900275.html\n• Financials: Robinhood Markets, Inc. (HOOD): Goldman Sachs Cuts Robinhood Earnings Outlook on Lower Volumes [Stocktwits, 2026-12-31] https://finance.yahoo.com/markets/stocks/articles/hood-stock-headed-first-annual-140628626.html\n• Health Care: Johnson & Johnson (JNJ): Johnson & Johnson to Begin $3 Billion Payment for Talc Settlement [TIKR, 2026-12-31] https://finance.yahoo.com/markets/stocks/articles/jim-cramer-j-j-aaa-163644829.html\n• Industrials: Archer Aviation Inc. (ACHR): Wisk Aero to Cut 75% of Staff Following Archer Acquisition [Barchart, 2026-12-31] https://finance.yahoo.com/markets/stocks/articles/achr-stock-alert-wisk-aero-190725857.html\n• Materials: Vulcan Materials Company (VMC): Vulcan Materials Stock Drops as Volume Growth Lags Earnings Beat [Insider Monkey, 2026-12-30] https://finance.yahoo.com/markets/stocks/articles/vulcan-materials-vmc-declined-despite-163232924.html\n• Energy: Phillips 66 (PSX): Phillips 66 Draws Investor Focus Following Amanah Stake Acquisition [Simply Wall St., 2027-01-01] https://finance.yahoo.com/markets/stocks/articles/phillips-66-psx-back-focus-042014691.html\n• Utilities: Xcel Energy Inc. (XEL): Xcel Energy Signs 20-Year AI Data-Center Power Contract [Reuters, 2026-12-31] https://finance.yahoo.com/energy/articles/xcel-energy-signs-ai-data-113739150.html\n\nMore: https://ninosabella20.github.io/market-brief/\n\nThis podcast provides news and commentary for informational purposes only and does not constitute professional financial or investment advice. Listeners are responsible for their own investment decisions. Active Thinking does not provide personalised investment recommendations.",
+        "guid": "market-brief-daily-2026-12-31",
+        "date": "2026-12-31",
+        "mp3_url": "https://github.com/ninosabella20/content-creator-stock-stuff/releases/download/market-brief-daily-2026-12-31/market-brief-daily-2026-12-31.mp3",
+        "mp3_bytes": 8666532,
+        "duration": 533
+      },
+      "published_to": [
+        "spotify",
+        "youtube"
+      ]
     }
   },
   "meta": {
